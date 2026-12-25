@@ -14,6 +14,22 @@ Until then, sign-up and log-in will fail.
 
 No indexes and no paid plan are needed to start.
 
+## Publishing to https://b2b-erp-d0096.web.app
+
+Run in the project folder. The login opens your browser and is needed only once.
+
+```powershell
+npx firebase-tools@13 login
+```
+
+```powershell
+npm run build
+```
+
+```powershell
+npx firebase-tools@13 deploy --only "hosting,firestore:rules"
+```
+
 ## Using it
 
 - The owner signs up with **Create a shop**, then opens **Manage Users** to find the Shop ID.
