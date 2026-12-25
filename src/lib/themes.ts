@@ -4,11 +4,47 @@
  */
 export const THEMES = [
   // "light" and "dark" are the names already saved on users' devices.
-  { id: "light", label: "Green", swatch: ["#ffffff", "#0f7c74"], bar: "#0f7c74" },
-  { id: "dark", label: "Dark green", swatch: ["#10242a", "#4cc3b0"], bar: "#10242a" },
-  { id: "mono", label: "Black & white", swatch: ["#ffffff", "#111111"], bar: "#111111" },
-  { id: "purple", label: "Purple & white", swatch: ["#ffffff", "#7c3aed"], bar: "#7c3aed" },
-  { id: "blue", label: "Blue & white", swatch: ["#ffffff", "#2563eb"], bar: "#2563eb" },
+  // `pdf` is the heading colour in PDFs; null prints plain black on white.
+  {
+    id: "light",
+    label: "Green",
+    dark: false,
+    swatch: ["#ffffff", "#0f7c74"],
+    bar: "#0f7c74",
+    pdf: [15, 124, 116],
+  },
+  {
+    id: "dark",
+    label: "Dark green",
+    dark: true,
+    swatch: ["#10242a", "#4cc3b0"],
+    bar: "#10242a",
+    pdf: [15, 94, 87],
+  },
+  {
+    id: "mono",
+    label: "Black & white",
+    dark: true,
+    swatch: ["#000000", "#ffffff"],
+    bar: "#000000",
+    pdf: null,
+  },
+  {
+    id: "purple",
+    label: "Purple & white",
+    dark: true,
+    swatch: ["#1b0739", "#8755e6"],
+    bar: "#1b0739",
+    pdf: [109, 40, 217],
+  },
+  {
+    id: "blue",
+    label: "Blue & white",
+    dark: true,
+    swatch: ["#02123a", "#3773e8"],
+    bar: "#02123a",
+    pdf: [29, 78, 216],
+  },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];
@@ -25,28 +61,29 @@ export const LAST_THEME_KEY = "erp-theme:last";
  */
 export const THEME_BOOT_SCRIPT = `(function(){try{
 var t=localStorage.getItem(${JSON.stringify(LAST_THEME_KEY)});
-var bar=${JSON.stringify(Object.fromEntries(THEMES.map((t) => [t.id, t.bar])))}[t];
-if(!bar)return;
+var theme=${JSON.stringify(Object.fromEntries(THEMES.map((t) => [t.id, [t.bar, t.dark]])))}[t];
+if(!theme)return;
 var r=document.documentElement;
 r.dataset.theme=t;
-r.classList.toggle("dark",t==="dark");
-r.style.colorScheme=t==="dark"?"dark":"light";
+r.classList.toggle("dark",theme[1]);
+r.style.colorScheme=theme[1]?"dark":"light";
 var m=document.createElement("meta");
 m.name="theme-color";
-m.content=bar;
+m.content=theme[0];
 document.head.appendChild(m);
 }catch(e){}})()`;
 
 export function applyTheme(theme: ThemeId) {
+  const { dark, bar } = THEMES.find((t) => t.id === theme)!;
   const root = document.documentElement;
-  root.classList.toggle("dark", theme === "dark");
+  root.classList.toggle("dark", dark);
   root.dataset["theme"] = theme;
-  root.style.colorScheme = theme === "dark" ? "dark" : "light";
+  root.style.colorScheme = dark ? "dark" : "light";
 
   let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (!meta) {
     meta = document.head.appendChild(document.createElement("meta"));
     meta.name = "theme-color";
   }
-  meta.content = THEMES.find((t) => t.id === theme)!.bar;
+  meta.content = bar;
 }

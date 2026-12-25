@@ -16,7 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { balanceOf, fmtDate, fmtMoney, type Customer, type Store } from "@/lib/store";
-import { downloadLedgerPdf, type Period } from "@/lib/pdf";
+import { downloadLedgerPdf } from "@/lib/pdf";
+import { PERIOD_LABELS, ledgerPeriod, type LedgerPeriod } from "@/lib/periods";
 import { useProgressive } from "@/hooks/use-progressive";
 import { TypeMark } from "@/components/TypeMark";
 import {
@@ -43,14 +44,26 @@ export function LedgerScreen({
   const [payNote, setPayNote] = React.useState("");
   const [desc, setDesc] = React.useState("");
   const [amount, setAmount] = React.useState("");
-  const [period, setPeriod] = React.useState<Period>("monthly");
+  const [period, setPeriod] = React.useState<LedgerPeriod>("all");
+  const [first, setFirst] = React.useState("");
+  const [last, setLast] = React.useState("");
 
   // Entries arrive already sorted, oldest first.
-  const { visible, sentinel, more } = useProgressive(customer?.entries ?? [], 100);
+  const range = ledgerPeriod(period, first, last);
+  const entries = React.useMemo(
+    () =>
+      (customer?.entries ?? []).filter((e) => {
+        const time = Date.parse(e.date);
+        return time >= range.from && time < range.to;
+      }),
+    [customer, range.from, range.to],
+  );
+  const { visible, sentinel, more } = useProgressive(entries, 100);
+  const sumOf = (type: "item" | "payment") =>
+    entries.reduce((s, e) => (e.type === type ? s + e.amount : s), 0);
 
   if (!customer) return null;
   const c: Customer = customer;
-  const entries = c.entries;
   const total = balanceOf(c);
   const type = typeOf(c);
 
@@ -112,21 +125,41 @@ export function LedgerScreen({
               <SelectItem value="star">★ {TYPE_LABELS.star}</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-            <SelectTrigger className="h-9 w-32">
+          <Select value={period} onValueChange={(v) => setPeriod(v as LedgerPeriod)}>
+            <SelectTrigger aria-label="Dates" className="h-9 w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="daily">Daily</SelectItem>
-              <SelectItem value="monthly">Monthly</SelectItem>
-              <SelectItem value="yearly">Yearly</SelectItem>
+              {Object.entries(PERIOD_LABELS).map(([id, label]) => (
+                <SelectItem key={id} value={id}>
+                  {label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" onClick={() => downloadLedgerPdf(c, period)}>
+          <Button variant="outline" onClick={() => downloadLedgerPdf(c, entries, range.label)}>
             <Download className="h-4 w-4" /> PDF
           </Button>
         </div>
       </div>
+
+      {period === "custom" && (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <label className="text-xs text-muted-foreground">
+            From
+            <Input type="date" value={first} onChange={(e) => setFirst(e.target.value)} />
+          </label>
+          <label className="text-xs text-muted-foreground">
+            To
+            <Input type="date" value={last} onChange={(e) => setLast(e.target.value)} />
+          </label>
+        </div>
+      )}
+      {period !== "all" && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {range.label}: credit {fmtMoney(sumOf("item"))} · paid {fmtMoney(sumOf("payment"))}
+        </p>
+      )}
 
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex">
         <Input
@@ -162,7 +195,7 @@ export function LedgerScreen({
             {entries.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-3 py-10 text-center text-muted-foreground">
-                  No entries yet.
+                  {c.entries.length ? "No entries in these dates." : "No entries yet."}
                 </td>
               </tr>
             )}

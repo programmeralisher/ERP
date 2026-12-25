@@ -8,13 +8,14 @@ import { MessagesScreen } from "@/components/MessagesScreen";
 import { PosScreen } from "@/components/PosScreen";
 import { ReportsScreen } from "@/components/ReportsScreen";
 import { SettingsScreen } from "@/components/SettingsScreen";
+import { ShopLogo } from "@/components/ShopLogo";
 import { SyncBadge } from "@/components/SyncBadge";
 import { Button } from "@/components/ui/button";
 import { useStored } from "@/hooks/use-stored";
 import { setBrandName } from "@/lib/brand";
 import { useShop, type Member } from "@/lib/shop";
 import { useAppStore } from "@/lib/store";
-import { ArrowLeft, BarChart3, MessageCircle, Settings, Stethoscope, Wallet } from "lucide-react";
+import { ArrowLeft, BarChart3, House, MessageCircle, Settings, Wallet } from "lucide-react";
 
 type Tab = "dashboard" | "credits" | "reports" | "messages" | "settings";
 
@@ -44,6 +45,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
   if (section === "" || (section === "users" && !isOwner))
     return (
       <HubScreen
+        shopId={member.shopId}
         name={shop.name}
         userName={member.name}
         isOwner={isOwner}
@@ -79,9 +81,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
               setLedgerId("");
             }}
           >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-              <Stethoscope className="h-5 w-5" />
-            </span>
+            <ShopLogo shopId={member.shopId} />
             <h1 className="truncate text-base font-black text-foreground sm:text-lg">
               {shop.name}
             </h1>
@@ -129,7 +129,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
             {tab === "settings" && (
               <SettingsScreen
                 store={store}
-                historyOf={isOwner ? member.shopId : null}
+                ownerShopId={isOwner ? member.shopId : null}
                 onSignOut={onSignOut}
               />
             )}
@@ -140,7 +140,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
       <nav className="sticky bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur">
         <div className="mx-auto grid max-w-5xl grid-cols-5 gap-1 px-2 py-2">
           {[
-            { id: "dashboard" as Tab, label: "Home", icon: <Stethoscope className="h-4 w-4" /> },
+            { id: "dashboard" as Tab, label: "Home", icon: <House className="h-4 w-4" /> },
             ...tabs,
           ].map((t) => (
             <button

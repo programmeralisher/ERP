@@ -1,4 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="110" fill="#107a6a"/>
-  <text x="256" y="312" font-family="sans-serif" font-size="160" font-weight="900" text-anchor="middle" fill="#fff">ERP</text>
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#312e81"/><stop offset="1" stop-color="#0f766e"/></linearGradient></defs>
+  <rect width="512" height="512" rx="110" fill="url(#g)"/>
+  <g transform="translate(106 106) scale(12.5)" fill="#fff">
+    <path d="M4 3h16l2 5a3.33 3.33 0 0 1-6.67 0 3.33 3.33 0 0 1-6.66 0A3.33 3.33 0 0 1 2 8z"/>
+    <rect x="4" y="16" width="4" height="5" rx="1"/>
+    <rect x="10" y="14" width="4" height="7" rx="1" fill="#fcd34d"/>
+    <rect x="16" y="12" width="4" height="9" rx="1"/>
+  </g>
 </svg>

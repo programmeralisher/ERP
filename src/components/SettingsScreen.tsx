@@ -13,16 +13,24 @@ import {
 } from "@/components/ui/dialog";
 import { type Store } from "@/lib/store";
 import { downloadBackupPdf } from "@/lib/pdf";
-import { THEMES } from "@/lib/themes";
-import { Check, Download, History, LogOut } from "lucide-react";
+import { LogoPicker } from "@/components/LogoPicker";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { THEMES, toThemeId } from "@/lib/themes";
+import { Download, History, LogOut } from "lucide-react";
 
 export function SettingsScreen({
   store,
-  historyOf,
+  ownerShopId,
   onSignOut,
 }: {
   store: Store;
-  historyOf: string | null; // shop id, for the owner only
+  ownerShopId: string | null; // null for workers
   onSignOut: () => void;
 }) {
   const { settings } = store.data;
@@ -33,30 +41,36 @@ export function SettingsScreen({
     <div className="space-y-4">
       <Section title="Appearance">
         <p className="mb-2 text-sm text-muted-foreground">Choose theme</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {THEMES.map((t) => (
-            <Button
-              key={t.id}
-              variant="outline"
-              aria-pressed={settings.theme === t.id}
-              className={
-                "h-12 justify-start gap-3 " +
-                (settings.theme === t.id ? "border-primary ring-2 ring-primary" : "")
-              }
-              onClick={() => store.setSettings({ theme: t.id })}
-            >
-              <span
-                className="h-6 w-6 shrink-0 rounded-full border border-border"
-                style={{
-                  background: `linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)`,
-                }}
-              />
-              {t.label}
-              {settings.theme === t.id && <Check className="ml-auto h-4 w-4 text-primary" />}
-            </Button>
-          ))}
-        </div>
+        <Select
+          value={settings.theme}
+          onValueChange={(v) => store.setSettings({ theme: toThemeId(v) })}
+        >
+          <SelectTrigger aria-label="Theme" className="h-11">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {THEMES.map((t) => (
+              <SelectItem key={t.id} value={t.id}>
+                <span className="flex items-center gap-3">
+                  <span
+                    className="h-5 w-5 shrink-0 rounded-full border border-border"
+                    style={{
+                      background: `linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)`,
+                    }}
+                  />
+                  {t.label}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Section>
+
+      {ownerShopId && (
+        <Section title="Shop logo">
+          <LogoPicker shopId={ownerShopId} />
+        </Section>
+      )}
 
       <Section title="WhatsApp number">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
@@ -85,7 +99,7 @@ export function SettingsScreen({
       </Section>
 
       <Section title="Data">
-        {historyOf && (
+        {ownerShopId && (
           <Dialog>
             <DialogTrigger asChild>
               <Button variant="outline" className="mb-2 h-11 w-full justify-start">
@@ -96,7 +110,7 @@ export function SettingsScreen({
               <DialogHeader>
                 <DialogTitle>History</DialogTitle>
               </DialogHeader>
-              <AuditLog shopId={historyOf} members={[]} />
+              <AuditLog shopId={ownerShopId} members={[]} />
             </DialogContent>
           </Dialog>
         )}
