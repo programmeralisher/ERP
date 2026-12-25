@@ -7,6 +7,7 @@ import { ShopApp } from "@/components/ShopApp";
 import { ShopSetup } from "@/components/ShopSetup";
 import { Signup } from "@/components/Signup";
 import { StatusScreen } from "@/components/StatusScreen";
+import { VerifyEmail } from "@/components/VerifyEmail";
 import { onAuthChange, signOut, type AuthUser } from "@/lib/auth";
 import { useProfile } from "@/lib/shop";
 
@@ -69,6 +70,9 @@ function Screens() {
     setView("landing");
     await signOut();
   };
+
+  if (!user.emailVerified)
+    return <VerifyEmail email={user.email} onVerified={setUser} onSignOut={handleSignOut} />;
 
   if (profile.state === "loading")
     return <p className="p-10 text-center text-sm text-muted-foreground">Loading…</p>;

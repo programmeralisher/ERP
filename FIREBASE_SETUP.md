@@ -32,6 +32,9 @@ npx firebase-tools@13 deploy --only "hosting,firestore:rules"
 
 ## Using it
 
+- Every account must click the verification link emailed to it before it can see shop data.
+  Use a real address: the same inbox receives password resets. Check the spam folder.
+
 - The owner signs up with **Create a shop**, then opens **Manage Users** to find the Shop ID.
 - A worker signs up with **Join as worker**, using their own email, the Shop ID and the secret key,
   then waits for approval.

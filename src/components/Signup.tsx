@@ -3,7 +3,7 @@ import { AuthCard } from "@/components/AuthCard";
 import { ShopFields } from "@/components/ShopFields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AuthError, discardNewAccount, errorMessage, signUp } from "@/lib/auth";
+import { AuthError, discardNewAccount, errorMessage, sendVerification, signUp } from "@/lib/auth";
 import { checkShopForm, createOrJoinShop, emptyShopForm } from "@/lib/shop";
 
 export function Signup({
@@ -35,6 +35,8 @@ export function Signup({
       const user = await signUp(email, pwd);
       created = true;
       await createOrJoinShop(user, shop);
+      // If this fails, the next screen has a button to send it again.
+      await sendVerification().catch(() => {});
     } catch (err) {
       // Without a shop the new account is useless, so free the email to try again.
       if (created) await discardNewAccount().catch(() => {});

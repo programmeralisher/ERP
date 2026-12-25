@@ -5,16 +5,19 @@ import {
   deleteUser,
   EmailAuthProvider,
   onAuthStateChanged,
+  sendEmailVerification,
   reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  type User,
 } from "firebase/auth";
 import { auth } from "./firebase";
 
 export interface AuthUser {
   uid: string;
   email: string;
+  emailVerified: boolean;
 }
 
 export class AuthError extends Error {}
@@ -47,7 +50,32 @@ export async function signUp(email: string, password: string): Promise<AuthUser>
   if (!validateEmail(email)) throw new AuthError("Please enter a valid email address.");
   if (password.length < 8) throw new AuthError("Password must be at least 8 characters.");
   const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  return { uid: user.uid, email: user.email ?? "" };
+  return toUser(user);
+}
+
+const toUser = (u: User): AuthUser => ({
+  uid: u.uid,
+  email: u.email ?? "",
+  emailVerified: u.emailVerified,
+});
+
+export async function sendVerification() {
+  if (auth.currentUser) await sendEmailVerification(auth.currentUser);
+}
+
+/** The security rules read "verified" from the login token, which can lag behind. */
+async function refreshToken(user: User) {
+  const { claims } = await user.getIdTokenResult();
+  if (!claims["email_verified"]) await user.getIdToken(true);
+}
+
+/** Asks Firebase whether the link has been clicked. */
+export async function checkVerification(): Promise<AuthUser | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  await user.reload();
+  if (user.emailVerified) await refreshToken(user);
+  return toUser(user);
 }
 
 export async function signIn(email: string, password: string) {
@@ -84,5 +112,9 @@ export async function reauthenticate(password: string): Promise<boolean> {
 }
 
 export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
-  return onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email ?? "" } : null));
+  return onAuthStateChanged(auth, async (u) => {
+    // Offline, the refresh fails; the next check tries again.
+    if (u?.emailVerified) await refreshToken(u).catch(() => {});
+    cb(u ? toUser(u) : null);
+  });
 }

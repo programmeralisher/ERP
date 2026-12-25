@@ -5,6 +5,10 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null;
     }
+    // The account has clicked the link sent to its email address.
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
     function profilePath() {
       return /databases/$(database)/documents/users/$(request.auth.uid);
     }
@@ -12,11 +16,11 @@ service cloud.firestore {
       return get(profilePath()).data;
     }
     function isMember(shopId) {
-      return signedIn() && exists(profilePath())
+      return verified() && exists(profilePath())
         && profile().shopId == shopId && profile().status == 'approved';
     }
     function isOwner(shopId) {
-      return signedIn()
+      return verified()
         && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
     }
     // Same check, but also sees a shop being created in the same batch.
@@ -66,7 +70,7 @@ service cloud.firestore {
     }
 
     match /shops/{shopId} {
-      allow get: if isMember(shopId) || (signedIn() && resource.data.ownerId == request.auth.uid);
+      allow get: if isMember(shopId) || (verified() && resource.data.ownerId == request.auth.uid);
       allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
       allow update: if request.resource.data.ownerId == resource.data.ownerId
         && (isOwner(shopId)
@@ -76,10 +80,14 @@ service cloud.firestore {
       // The secret key: never readable by workers.
       match /private/secret {
         allow read: if isOwner(shopId);
-        allow create, update: if ownsAfter(shopId)
-          && request.resource.data.keys().hasOnly(['key'])
+        // Creating happens during sign-up, before the email can be verified.
+        allow create: if ownsAfter(shopId) && validKey();
+        allow update: if isOwner(shopId) && validKey();
+        function validKey() {
+          return request.resource.data.keys().hasOnly(['key'])
           && request.resource.data.key is string
           && request.resource.data.key.size() >= 4;
+        }
       }
 
       match /customers/{id} {
