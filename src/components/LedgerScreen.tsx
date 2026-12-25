@@ -18,6 +18,14 @@ import {
 import { balanceOf, fmtDate, fmtMoney, type Customer, type Store } from "@/lib/store";
 import { downloadLedgerPdf, type Period } from "@/lib/pdf";
 import { useProgressive } from "@/hooks/use-progressive";
+import { TypeMark } from "@/components/TypeMark";
+import {
+  DEFAULTER_MONTHS,
+  TYPE_LABELS,
+  isOverdue,
+  typeOf,
+  type CustomerType,
+} from "@/lib/customer-type";
 import { ArrowLeft, Download, Plus, Trash2 } from "lucide-react";
 
 export function LedgerScreen({
@@ -44,6 +52,7 @@ export function LedgerScreen({
   const c: Customer = customer;
   const entries = c.entries;
   const total = balanceOf(c);
+  const type = typeOf(c);
 
   const addItem = () => {
     const amt = Number(amount);
@@ -80,11 +89,29 @@ export function LedgerScreen({
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-black text-foreground">{c.name}</h2>
-            <p className="truncate text-xs text-muted-foreground">{c.contact || "No contact"}</p>
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="truncate text-lg font-black text-foreground">{c.name}</h2>
+              <TypeMark type={type} />
+            </div>
+            <p className="truncate text-xs text-muted-foreground">
+              {c.contact || "No contact"}
+              {isOverdue(c) && ` · no payment for ${DEFAULTER_MONTHS} months`}
+            </p>
           </div>
         </div>
         <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-auto">
+          <Select value={type} onValueChange={(v) => store.setType(c.id, v as CustomerType)}>
+            <SelectTrigger aria-label="Customer type" className="h-9 w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="regular">{TYPE_LABELS.regular}</SelectItem>
+              <SelectItem value="defaulter">
+                <span className="font-semibold text-destructive">{TYPE_LABELS.defaulter}</span>
+              </SelectItem>
+              <SelectItem value="star">★ {TYPE_LABELS.star}</SelectItem>
+            </SelectContent>
+          </Select>
           <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
             <SelectTrigger className="h-9 w-32">
               <SelectValue />

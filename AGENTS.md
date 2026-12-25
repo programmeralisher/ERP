@@ -21,6 +21,7 @@ came with the project; still do not rewrite pushed history).
 - Login, shops, approvals: `src/lib/{auth,shop}.ts`, `src/components/ShopApp.tsx`
 - Credit data: `src/lib/store.ts`; POS: `src/lib/pos-store.ts`; audit: `src/lib/audit.ts`
 - Offline and sync: `src/lib/sync.ts`, `public/sw.js`, `scripts/build-sw.mjs`
+- Customer types and the defaulter rule: `src/lib/customer-type.ts`
 - Themes: `src/lib/themes.ts` plus the `[data-theme]` blocks in `src/styles.css`
 - Access rules: `firestore.rules`. Schema and setup: `FIREBASE_SETUP.md`
 

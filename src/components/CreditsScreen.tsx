@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { balanceOf, fmtDateTime, fmtMoney, type Customer, type Store } from "@/lib/store";
 import { useProgressive } from "@/hooks/use-progressive";
+import { TypeMark } from "@/components/TypeMark";
+import { typeOf } from "@/lib/customer-type";
 import { Plus, Search, UserRound } from "lucide-react";
 
 export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Customer) => void }) {
@@ -96,7 +98,10 @@ export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Cus
                   <UserRound className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-foreground">{c.name}</p>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate font-semibold text-foreground">{c.name}</p>
+                    <TypeMark type={typeOf(c)} />
+                  </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {c.contact || "No contact"}
                   </p>

@@ -94,6 +94,11 @@ service cloud.firestore {
         allow read, write: if isMember(shopId);
       }
 
+      // Deleted ledgers, kept so they can be recovered.
+      match /deletedCustomers/{id} {
+        allow read, write: if isMember(shopId);
+      }
+
       match /inventory/{id} {
         allow read, write: if isMember(shopId);
       }

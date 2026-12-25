@@ -10,6 +10,7 @@ import { ReportsScreen } from "@/components/ReportsScreen";
 import { SettingsScreen } from "@/components/SettingsScreen";
 import { SyncBadge } from "@/components/SyncBadge";
 import { Button } from "@/components/ui/button";
+import { useStored } from "@/hooks/use-stored";
 import { setBrandName } from "@/lib/brand";
 import { useShop, type Member } from "@/lib/shop";
 import { useAppStore } from "@/lib/store";
@@ -25,9 +26,11 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
   );
   const shop = useShop(member.shopId);
   const store = useAppStore(actor, shop);
-  const [section, setSection] = React.useState<Section | null>(null);
-  const [tab, setTab] = React.useState<Tab>("dashboard");
-  const [ledgerId, setLedgerId] = React.useState<string | null>(null);
+  // Reopening the app returns to the same screen. "" means the menu or the list.
+  const at = `erp-at:${member.uid}`;
+  const [section, setSection] = useStored<Section | "">(`${at}:section`, "");
+  const [tab, setTab] = useStored<Tab>(`${at}:tab`, "dashboard");
+  const [ledgerId, setLedgerId] = useStored<string>(`${at}:ledger`, "");
   const isOwner = member.role === "owner";
 
   // The menu and POS do not wait for the credit records.
@@ -38,7 +41,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
 
   setBrandName(shop.name);
 
-  if (section === null)
+  if (section === "" || (section === "users" && !isOwner))
     return (
       <HubScreen
         name={shop.name}
@@ -52,11 +55,10 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
     return (
       <>
         <SyncBadge />
-        <PosScreen actor={actor} onBack={() => setSection(null)} />
+        <PosScreen actor={actor} onBack={() => setSection("")} />
       </>
     );
-  if (section === "users" && isOwner)
-    return <ManageUsers actor={actor} onBack={() => setSection(null)} />;
+  if (section === "users") return <ManageUsers actor={actor} onBack={() => setSection("")} />;
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "credits", label: "Credits", icon: <Wallet className="h-4 w-4" /> },
@@ -74,7 +76,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
             className="flex min-w-0 items-center gap-3 text-left"
             onClick={() => {
               setTab("dashboard");
-              setLedgerId(null);
+              setLedgerId("");
             }}
           >
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
@@ -84,7 +86,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
               {shop.name}
             </h1>
           </button>
-          <Button variant="outline" size="sm" onClick={() => setSection(null)}>
+          <Button variant="outline" size="sm" onClick={() => setSection("")}>
             <ArrowLeft className="h-4 w-4" />
             Menu
           </Button>
@@ -116,19 +118,21 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
             )}
 
             {tab === "credits" &&
-              (ledgerId ? (
-                <LedgerScreen
-                  store={store}
-                  customerId={ledgerId}
-                  onBack={() => setLedgerId(null)}
-                />
+              (store.data.customers.some((c) => c.id === ledgerId) ? (
+                <LedgerScreen store={store} customerId={ledgerId} onBack={() => setLedgerId("")} />
               ) : (
                 <CreditsScreen store={store} onOpen={(c) => setLedgerId(c.id)} />
               ))}
 
             {tab === "reports" && <ReportsScreen store={store} />}
             {tab === "messages" && <MessagesScreen store={store} />}
-            {tab === "settings" && <SettingsScreen store={store} onSignOut={onSignOut} />}
+            {tab === "settings" && (
+              <SettingsScreen
+                store={store}
+                historyOf={isOwner ? member.shopId : null}
+                onSignOut={onSignOut}
+              />
+            )}
           </>
         )}
       </main>
@@ -143,7 +147,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
               key={t.id}
               onClick={() => {
                 setTab(t.id);
-                if (t.id !== "credits") setLedgerId(null);
+                if (t.id !== "credits") setLedgerId("");
               }}
               className={
                 "flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors " +

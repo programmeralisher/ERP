@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { toast } from "sonner";
 import { addAudit, commit, type Action, type Actor } from "./audit";
+import { TYPE_LABELS, type CustomerType } from "./customer-type";
 import { db } from "./firebase";
 import { setShopWhatsapp, type Shop } from "./shop";
 import { applyTheme, toThemeId, type ThemeId } from "./themes";
@@ -31,7 +32,10 @@ export interface Customer {
   contact: string;
   entries: Entry[];
   paidMonths: string[]; // e.g. "2026-08"
+  createdAt: string; // ISO
   updatedAt: string; // ISO
+  type?: CustomerType; // chosen by hand; see customer-type.ts
+  typeSetAt?: string;
 }
 
 export interface Settings {
@@ -94,8 +98,21 @@ export const toCustomer = (id: string, d: DocumentData): Customer => ({
     .map(([entryId, e]) => ({ ...e, id: entryId }))
     .sort((a, b) => a.date.localeCompare(b.date)),
   paidMonths: d["paidMonths"] ?? [],
+  createdAt: d["createdAt"],
   updatedAt: d["updatedAt"],
+  ...(d["type"] ? { type: d["type"], typeSetAt: d["typeSetAt"] } : {}),
 });
+
+/** The stored form of a ledger, used to move it to or from the deleted list. */
+const toRecord = ({ id: _, entries, ...c }: Customer) => ({
+  ...c,
+  entries: Object.fromEntries(entries.map(({ id, ...e }) => [id, e])),
+});
+
+export interface DeletedCustomer {
+  customer: Customer;
+  deletedAt: string;
+}
 
 export function useAppStore(actor: Actor, shop: Shop | null) {
   const { uid: userId, shopId, name: userName } = actor;
@@ -147,6 +164,7 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
   );
 
   const ref = (id: string) => doc(db, "shops", shopId, "customers", id);
+  const deletedRef = (id: string) => doc(db, "shops", shopId, "deletedCustomers", id);
   const find = (id: string) => customers.find((c) => c.id === id);
 
   const change = (id: string, patch: UpdateData<DocumentData>, action: Action, details: string) => {
@@ -182,10 +200,51 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
       if (contact !== c.contact) changes.push(`contact "${c.contact}" → "${contact}" for ${name}`);
       if (changes.length) change(id, { name, contact }, "edited", changes.join(", "));
     },
+    setType(id: string, type: CustomerType) {
+      const c = find(id);
+      if (!c) return;
+      change(
+        id,
+        { type, typeSetAt: new Date().toISOString() },
+        "edited",
+        `Marked ${c.name} as ${TYPE_LABELS[type]}`,
+      );
+    },
+    /** Deleted ledgers, newest first; null while loading. */
+    useDeleted() {
+      const [list, setList] = React.useState<DeletedCustomer[] | null>(null);
+      React.useEffect(
+        () =>
+          onSnapshot(
+            collection(db, "shops", shopId, "deletedCustomers"),
+            (snap) =>
+              setList(
+                snap.docs
+                  .map((d) => ({
+                    customer: toCustomer(d.id, d.data()),
+                    deletedAt: String(d.data()["deletedAt"]),
+                  }))
+                  .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)),
+              ),
+            () => toast.error("Could not load the deleted ledgers."),
+          ),
+        [],
+      );
+      return list;
+    },
+    restoreCustomer(c: Customer) {
+      const batch = writeBatch(db);
+      batch.set(ref(c.id), toRecord(c));
+      batch.delete(deletedRef(c.id));
+      addAudit(batch, who, "Credit", "created", `Recovered ledger of ${c.name}`);
+      commit(batch);
+    },
     deleteCustomer(id: string) {
       const c = find(id);
       if (!c) return;
       const batch = writeBatch(db);
+      // Kept aside so it can be recovered.
+      batch.set(deletedRef(id), { ...toRecord(c), deletedAt: new Date().toISOString() });
       batch.delete(ref(id));
       addAudit(
         batch,

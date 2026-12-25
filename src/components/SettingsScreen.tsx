@@ -1,13 +1,30 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AuditLog } from "@/components/AuditLog";
 import { CreditOwners } from "@/components/CreditOwners";
+import { DeletedCredits } from "@/components/DeletedCredits";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { type Store } from "@/lib/store";
 import { downloadBackupPdf } from "@/lib/pdf";
 import { THEMES } from "@/lib/themes";
-import { Check, Download, LogOut } from "lucide-react";
+import { Check, Download, History, LogOut } from "lucide-react";
 
-export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: () => void }) {
+export function SettingsScreen({
+  store,
+  historyOf,
+  onSignOut,
+}: {
+  store: Store;
+  historyOf: string | null; // shop id, for the owner only
+  onSignOut: () => void;
+}) {
   const { settings } = store.data;
   const [wa, setWa] = React.useState(settings.whatsapp);
   React.useEffect(() => setWa(settings.whatsapp), [settings.whatsapp]);
@@ -63,7 +80,26 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
         <CreditOwners store={store} />
       </Section>
 
+      <Section title="Recover deleted credits">
+        <DeletedCredits store={store} />
+      </Section>
+
       <Section title="Data">
+        {historyOf && (
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="outline" className="mb-2 h-11 w-full justify-start">
+                <History className="h-4 w-4" /> See history
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90vh] overflow-auto p-3">
+              <DialogHeader>
+                <DialogTitle>History</DialogTitle>
+              </DialogHeader>
+              <AuditLog shopId={historyOf} members={[]} />
+            </DialogContent>
+          </Dialog>
+        )}
         <Button
           variant="outline"
           className="h-11 w-full justify-start"

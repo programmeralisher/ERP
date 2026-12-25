@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { InventorySection } from "@/components/pos/InventorySection";
+import { useStored } from "@/hooks/use-stored";
 import type { Actor } from "@/lib/audit";
 import { useInventory } from "@/lib/pos-store";
 import { ArrowLeft, Bell, Boxes, Clock, History, Package, Construction } from "lucide-react";
@@ -16,7 +17,7 @@ const nav: { id: PosTab; label: string; icon: React.ReactNode }[] = [
 ];
 
 export function PosScreen({ actor, onBack }: { actor: Actor; onBack: () => void }) {
-  const [tab, setTab] = React.useState<PosTab>("inventory");
+  const [tab, setTab] = useStored<PosTab>(`erp-at:${actor.uid}:pos`, "inventory");
   const inv = useInventory(actor);
   const current = nav.find((n) => n.id === tab)!;
 

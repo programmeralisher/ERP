@@ -154,7 +154,7 @@ function DeleteForm({ store, customer, onDone }: FormProps) {
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex gap-2">
         <Button type="submit" variant="destructive" className="flex-1" disabled={!pwd}>
-          Delete permanently
+          Delete ledger
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
