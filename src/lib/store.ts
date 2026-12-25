@@ -64,8 +64,16 @@ export const fmtDateTime = (iso: string) =>
     minute: "2-digit",
   });
 
-export const balanceOf = (c: Customer) =>
-  c.entries.reduce((s, e) => s + (e.type === "item" ? e.amount : -e.amount), 0);
+// A changed ledger is a new object, so a remembered balance is never stale.
+const balances = new WeakMap<Customer, number>();
+export const balanceOf = (c: Customer) => {
+  let total = balances.get(c);
+  if (total === undefined) {
+    total = c.entries.reduce((s, e) => s + (e.type === "item" ? e.amount : -e.amount), 0);
+    balances.set(c, total);
+  }
+  return total;
+};
 
 export const paidTotalOf = (c: Customer) =>
   c.entries.filter((e) => e.type === "payment").reduce((s, e) => s + e.amount, 0);
@@ -97,26 +105,27 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
     window.localStorage.getItem(themeKey) === "dark" ? "dark" : "light",
   );
 
-  React.useEffect(
-    () =>
-      onSnapshot(
-        collection(db, "shops", shopId, "customers"),
-        (snap) => {
-          setCustomers(
-            snap.docs
-              .map((d) => ({
-                created: String(d.data()["createdAt"]),
-                c: toCustomer(d.id, d.data()),
-              }))
-              .sort((a, b) => b.created.localeCompare(a.created))
-              .map((x) => x.c),
-          );
-          setReady(true);
-        },
-        () => toast.error("Could not load the credit records."),
-      ),
-    [shopId],
-  );
+  React.useEffect(() => {
+    const known = new Map<string, { created: string; c: Customer }>();
+    return onSnapshot(
+      collection(db, "shops", shopId, "customers"),
+      (snap) => {
+        for (const { type, doc: d } of snap.docChanges()) {
+          if (type === "removed") known.delete(d.id);
+          else
+            known.set(d.id, {
+              created: String(d.data()["createdAt"]),
+              c: toCustomer(d.id, d.data()),
+            });
+        }
+        setCustomers(
+          [...known.values()].sort((a, b) => b.created.localeCompare(a.created)).map((x) => x.c),
+        );
+        setReady(true);
+      },
+      () => toast.error("Could not load the credit records."),
+    );
+  }, [shopId]);
 
   // The theme is a preference of this device, not of the shop.
   React.useEffect(() => {

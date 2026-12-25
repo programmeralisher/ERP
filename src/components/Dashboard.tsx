@@ -8,12 +8,16 @@ type Range = "daily" | "weekly" | "monthly";
 export function Dashboard({ data }: { data: AppData }) {
   const [range, setRange] = React.useState<Range>("daily");
 
-  const totalCredit = data.customers.reduce((s, c) => s + balanceOf(c), 0);
+  // Recalculate only when the records change.
+  const { allPayments, allItems } = React.useMemo(() => {
+    const entries = data.customers.flatMap((c) => c.entries);
+    return {
+      allPayments: entries.filter((e) => e.type === "payment"),
+      allItems: entries.filter((e) => e.type === "item"),
+    };
+  }, [data.customers]);
 
-  const allPayments = data.customers.flatMap((c) =>
-    c.entries.filter((e) => e.type === "payment").map((e) => ({ ...e, name: c.name })),
-  );
-  const allItems = data.customers.flatMap((c) => c.entries.filter((e) => e.type === "item"));
+  const totalCredit = data.customers.reduce((s, c) => s + balanceOf(c), 0);
 
   const todayRecovery = allPayments
     .filter((p) => new Date(p.date).toDateString() === new Date().toDateString())

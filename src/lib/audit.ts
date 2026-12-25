@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { toast } from "sonner";
 import { db } from "./firebase";
+import { notifyWrite } from "./sync";
 
 export type Section = "Credit" | "POS";
 export type Action = "created" | "edited" | "deleted";
@@ -62,6 +63,7 @@ export function commit(batch: WriteBatch) {
   batch.commit().catch(() => {
     toast.error("That change was not saved. Check your connection and access.");
   });
+  notifyWrite();
 }
 
 /** Owner only. `from` is inclusive, `to` exclusive. */

@@ -30,6 +30,16 @@ npm run build
 npx firebase-tools@13 deploy --only "hosting,firestore:rules"
 ```
 
+## Offline use
+
+- After one visit online, the app and the shop's records are stored on the device. It opens and
+  accepts changes without a network.
+- Changes made offline upload when the network returns and the app is open (or next opened).
+  A closed website cannot upload in the background.
+- An offline change gets its audit-log time when it uploads, not when it was made.
+- Signing up, logging in, joining and approving need a network.
+- Signing out removes the records from that device.
+
 ## Using it
 
 - Every account must click the verification link emailed to it before it can see shop data.

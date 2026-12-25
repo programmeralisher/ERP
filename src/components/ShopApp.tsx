@@ -8,6 +8,7 @@ import { MessagesScreen } from "@/components/MessagesScreen";
 import { PosScreen } from "@/components/PosScreen";
 import { ReportsScreen } from "@/components/ReportsScreen";
 import { SettingsScreen } from "@/components/SettingsScreen";
+import { SyncBadge } from "@/components/SyncBadge";
 import { Button } from "@/components/ui/button";
 import { setBrandName } from "@/lib/brand";
 import { useShop, type Member } from "@/lib/shop";
@@ -29,8 +30,11 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
   const [ledgerId, setLedgerId] = React.useState<string | null>(null);
   const isOwner = member.role === "owner";
 
-  if (!shop || !store.ready)
-    return <p className="p-10 text-center text-sm text-muted-foreground">Loading your shop…</p>;
+  // The menu and POS do not wait for the credit records.
+  const loading = (
+    <p className="p-10 text-center text-sm text-muted-foreground animate-pulse">Loading records…</p>
+  );
+  if (!shop) return loading;
 
   setBrandName(shop.name);
 
@@ -44,7 +48,13 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
         onSignOut={onSignOut}
       />
     );
-  if (section === "pos") return <PosScreen actor={actor} onBack={() => setSection(null)} />;
+  if (section === "pos")
+    return (
+      <>
+        <SyncBadge />
+        <PosScreen actor={actor} onBack={() => setSection(null)} />
+      </>
+    );
   if (section === "users" && isOwner)
     return <ManageUsers actor={actor} onBack={() => setSection(null)} />;
 
@@ -57,6 +67,7 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      <SyncBadge />
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
         <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
           <button
@@ -81,35 +92,45 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
       </header>
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-5">
-        {tab === "dashboard" && (
-          <div className="space-y-6">
-            <Dashboard data={store.data} />
-            <div className="grid gap-3">
-              {tabs.map((t) => (
-                <Button
-                  key={t.id}
-                  variant="outline"
-                  className="h-14 w-full justify-start text-base font-semibold"
-                  onClick={() => setTab(t.id)}
-                >
-                  {t.icon}
-                  {t.label}
-                </Button>
+        {!store.ready ? (
+          loading
+        ) : (
+          <>
+            {tab === "dashboard" && (
+              <div className="space-y-6">
+                <Dashboard data={store.data} />
+                <div className="grid gap-3">
+                  {tabs.map((t) => (
+                    <Button
+                      key={t.id}
+                      variant="outline"
+                      className="h-14 w-full justify-start text-base font-semibold"
+                      onClick={() => setTab(t.id)}
+                    >
+                      {t.icon}
+                      {t.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tab === "credits" &&
+              (ledgerId ? (
+                <LedgerScreen
+                  store={store}
+                  customerId={ledgerId}
+                  onBack={() => setLedgerId(null)}
+                />
+              ) : (
+                <CreditsScreen store={store} onOpen={(c) => setLedgerId(c.id)} />
               ))}
-            </div>
-          </div>
+
+            {tab === "reports" && <ReportsScreen store={store} />}
+            {tab === "messages" && <MessagesScreen store={store} />}
+            {tab === "settings" && <SettingsScreen store={store} onSignOut={onSignOut} />}
+          </>
         )}
-
-        {tab === "credits" &&
-          (ledgerId ? (
-            <LedgerScreen store={store} customerId={ledgerId} onBack={() => setLedgerId(null)} />
-          ) : (
-            <CreditsScreen store={store} onOpen={(c) => setLedgerId(c.id)} />
-          ))}
-
-        {tab === "reports" && <ReportsScreen store={store} />}
-        {tab === "messages" && <MessagesScreen store={store} />}
-        {tab === "settings" && <SettingsScreen store={store} onSignOut={onSignOut} />}
       </main>
 
       <nav className="sticky bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur">

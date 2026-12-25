@@ -8,8 +8,9 @@ import { ShopSetup } from "@/components/ShopSetup";
 import { Signup } from "@/components/Signup";
 import { StatusScreen } from "@/components/StatusScreen";
 import { VerifyEmail } from "@/components/VerifyEmail";
-import { onAuthChange, signOut, type AuthUser } from "@/lib/auth";
+import { onAuthChange, type AuthUser } from "@/lib/auth";
 import { useProfile } from "@/lib/shop";
+import { signOutAndClear } from "@/lib/sync";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -50,6 +51,11 @@ function Screens() {
 
   React.useEffect(() => onAuthChange(setUser), []);
 
+  React.useEffect(() => {
+    if (import.meta.env.PROD && "serviceWorker" in navigator)
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }, []);
+
   if (user === undefined) return null;
 
   if (!user || signingUp) {
@@ -68,7 +74,7 @@ function Screens() {
 
   const handleSignOut = async () => {
     setView("landing");
-    await signOut();
+    await signOutAndClear();
   };
 
   if (!user.emailVerified)

@@ -2,6 +2,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { fmtExpiry, expiryStatus, type InventoryItem } from "@/lib/pos-store";
+import { useProgressive } from "@/hooks/use-progressive";
 import { Plus, Trash2 } from "lucide-react";
 
 type Props = {
@@ -15,6 +16,7 @@ const empty = { name: "", regNo: "", expiry: "", category: "", price: "" };
 export function InventorySection({ items, onAdd, onRemove }: Props) {
   const [form, setForm] = React.useState(empty);
   const [error, setError] = React.useState("");
+  const { visible, sentinel, more } = useProgressive(items);
 
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -121,10 +123,13 @@ export function InventorySection({ items, onAdd, onRemove }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {items.map((it, i) => {
+                {visible.map((it, i) => {
                   const st = expiryStatus(it.expiry);
                   return (
-                    <tr key={it.id} className="border-t border-border">
+                    <tr
+                      key={it.id}
+                      className="border-t border-border animate-in fade-in duration-200"
+                    >
                       <td className="px-4 py-3 text-muted-foreground">{items.length - i}</td>
                       <td className="px-4 py-3 font-semibold text-foreground">{it.name}</td>
                       <td className="px-4 py-3">{it.regNo || "—"}</td>
@@ -160,6 +165,7 @@ export function InventorySection({ items, onAdd, onRemove }: Props) {
                 })}
               </tbody>
             </table>
+            {more && <div ref={sentinel} className="h-8" />}
           </div>
         )}
       </div>

@@ -16,11 +16,13 @@ import {
   type Store,
 } from "@/lib/store";
 import { downloadReportsPdf } from "@/lib/pdf";
+import { useProgressive } from "@/hooks/use-progressive";
 import { Download } from "lucide-react";
 
 export function ReportsScreen({ store }: { store: Store }) {
   const [confirm, setConfirm] = React.useState<Customer | null>(null);
   const mk = monthKey();
+  const { visible, sentinel, more } = useProgressive(store.data.customers);
   const monthName = new Date().toLocaleString("en-GB", { month: "long" });
 
   return (
@@ -43,13 +45,13 @@ export function ReportsScreen({ store }: { store: Store }) {
       )}
 
       <div className="space-y-2">
-        {store.data.customers.map((c, i) => {
+        {visible.map((c, i) => {
           const paid = c.paidMonths.includes(mk);
           const last = lastPaymentOf(c);
           return (
             <div
               key={c.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4"
+              className="animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4"
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold text-foreground">
@@ -79,6 +81,8 @@ export function ReportsScreen({ store }: { store: Store }) {
           );
         })}
       </div>
+
+      {more && <div ref={sentinel} className="h-8" />}
 
       <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <DialogContent>

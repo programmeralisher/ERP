@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { balanceOf, fmtMoney, monthKey, type Customer, type Store } from "@/lib/store";
 import { getBrandName } from "@/lib/brand";
+import { useProgressive } from "@/hooks/use-progressive";
 import { MessageCircle, Send } from "lucide-react";
 
 const waLink = (num: string, text: string) => {
@@ -17,6 +18,7 @@ export function MessagesScreen({ store }: { store: Store }) {
   const [custom, setCustom] = React.useState("");
   const [manualNumber, setManualNumber] = React.useState("");
 
+  const { visible, sentinel, more } = useProgressive(store.data.customers);
   const statusOf = (c: Customer) =>
     c.paidMonths.includes(mk) ? "paid" : balanceOf(c) > 0 ? "unpaid" : "nothing due";
   const unpaid = store.data.customers.filter((c) => c.contact && statusOf(c) === "unpaid");
@@ -119,12 +121,12 @@ export function MessagesScreen({ store }: { store: Store }) {
       )}
 
       <div className="space-y-2">
-        {store.data.customers.map((c) => {
+        {visible.map((c) => {
           const status = statusOf(c);
           return (
             <div
               key={c.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4"
+              className="animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4"
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold text-foreground">{c.name}</p>
@@ -147,6 +149,7 @@ export function MessagesScreen({ store }: { store: Store }) {
             </div>
           );
         })}
+        {more && <div ref={sentinel} className="h-8" />}
       </div>
     </div>
   );

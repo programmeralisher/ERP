@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { balanceOf, fmtDate, fmtMoney, type Customer, type Store } from "@/lib/store";
 import { downloadLedgerPdf, type Period } from "@/lib/pdf";
+import { useProgressive } from "@/hooks/use-progressive";
 import { ArrowLeft, Download, Plus, Trash2 } from "lucide-react";
 
 export function LedgerScreen({
@@ -36,9 +37,12 @@ export function LedgerScreen({
   const [amount, setAmount] = React.useState("");
   const [period, setPeriod] = React.useState<Period>("monthly");
 
+  // Entries arrive already sorted, oldest first.
+  const { visible, sentinel, more } = useProgressive(customer?.entries ?? [], 100);
+
   if (!customer) return null;
   const c: Customer = customer;
-  const entries = [...c.entries].sort((a, b) => +new Date(a.date) - +new Date(b.date));
+  const entries = c.entries;
   const total = balanceOf(c);
 
   const addItem = () => {
@@ -135,7 +139,7 @@ export function LedgerScreen({
                 </td>
               </tr>
             )}
-            {entries.map((e, i) => (
+            {visible.map((e, i) => (
               <tr key={e.id} className="border-t border-border">
                 <td className="px-3 py-1.5 text-muted-foreground">{i + 1}</td>
                 <td className="px-3 py-1.5">
@@ -173,6 +177,7 @@ export function LedgerScreen({
             ))}
           </tbody>
         </table>
+        {more && <div ref={sentinel} className="h-8" />}
       </div>
 
       <div className="sticky bottom-0 mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-lg">

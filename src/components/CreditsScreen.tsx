@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { balanceOf, fmtDateTime, fmtMoney, type Customer, type Store } from "@/lib/store";
+import { useProgressive } from "@/hooks/use-progressive";
 import { Plus, Search, UserRound } from "lucide-react";
 
 export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Customer) => void }) {
@@ -18,9 +19,13 @@ export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Cus
   const [name, setName] = React.useState("");
   const [contact, setContact] = React.useState("");
 
-  const list = store.data.customers.filter((c) =>
-    c.name.toLowerCase().includes(q.trim().toLowerCase()),
+  // Typing stays responsive while a long list catches up.
+  const search = React.useDeferredValue(q.trim().toLowerCase());
+  const list = React.useMemo(
+    () => store.data.customers.filter((c) => c.name.toLowerCase().includes(search)),
+    [store.data.customers, search],
   );
+  const { visible, sentinel, more } = useProgressive(list);
 
   const create = () => {
     if (!name.trim()) return;
@@ -80,11 +85,11 @@ export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Cus
         </p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((c) => (
+          {visible.map((c) => (
             <button
               key={c.id}
               onClick={() => onOpen(c)}
-              className="rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent"
+              className="animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary text-secondary-foreground">
@@ -112,6 +117,7 @@ export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Cus
           ))}
         </div>
       )}
+      {more && <div ref={sentinel} className="h-8" />}
     </div>
   );
 }
