@@ -14,7 +14,7 @@ import { addAudit, commit, type Action, type Actor } from "./audit";
 import { TYPE_LABELS, type CustomerType } from "./customer-type";
 import { db } from "./firebase";
 import { setShopWhatsapp, type Shop } from "./shop";
-import { applyTheme, toThemeId, type ThemeId } from "./themes";
+import { LAST_THEME_KEY, applyTheme, toThemeId, type ThemeId } from "./themes";
 
 export type EntryType = "item" | "payment";
 
@@ -148,6 +148,7 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
   // The theme is a preference of this device, not of the shop.
   React.useEffect(() => {
     window.localStorage.setItem(themeKey, theme);
+    window.localStorage.setItem(LAST_THEME_KEY, theme);
     applyTheme(theme);
     return () => applyTheme("light");
   }, [theme, themeKey]);

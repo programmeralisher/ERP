@@ -16,6 +16,27 @@ export type ThemeId = (typeof THEMES)[number]["id"];
 export const toThemeId = (value: string | null): ThemeId =>
   THEMES.find((t) => t.id === value)?.id ?? "light";
 
+/** The theme last used on this device, so the app can open in it straight away. */
+export const LAST_THEME_KEY = "erp-theme:last";
+
+/**
+ * Runs in <head> before the first paint. Without it the app opens in the default
+ * green and switches once the shop has loaded.
+ */
+export const THEME_BOOT_SCRIPT = `(function(){try{
+var t=localStorage.getItem(${JSON.stringify(LAST_THEME_KEY)});
+var bar=${JSON.stringify(Object.fromEntries(THEMES.map((t) => [t.id, t.bar])))}[t];
+if(!bar)return;
+var r=document.documentElement;
+r.dataset.theme=t;
+r.classList.toggle("dark",t==="dark");
+r.style.colorScheme=t==="dark"?"dark":"light";
+var m=document.createElement("meta");
+m.name="theme-color";
+m.content=bar;
+document.head.appendChild(m);
+}catch(e){}})()`;
+
 export function applyTheme(theme: ThemeId) {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");

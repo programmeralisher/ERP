@@ -3,6 +3,7 @@ import * as React from "react";
 import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from "firebase/firestore";
 import { signOut } from "./auth";
 import { db } from "./firebase";
+import { LAST_THEME_KEY } from "./themes";
 
 const listeners = new Set<() => void>();
 
@@ -56,6 +57,8 @@ export async function signOutAndClear() {
   )
     return;
   await signOut();
+  // The sign-in screens use the default theme.
+  window.localStorage.removeItem(LAST_THEME_KEY);
   try {
     await terminate(db);
     await clearIndexedDbPersistence(db);
