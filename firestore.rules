@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function profilePath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+    function profile() {
+      return get(profilePath()).data;
+    }
+    function isMember(shopId) {
+      return signedIn() && exists(profilePath())
+        && profile().shopId == shopId && profile().status == 'approved';
+    }
+    function isOwner(shopId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+    }
+    // Same check, but also sees a shop being created in the same batch.
+    function ownsAfter(shopId) {
+      return signedIn()
+        && getAfter(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+    }
+    function validName(name) {
+      return name is string && name.size() > 0 && name.size() <= 80;
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && (request.auth.uid == userId || isOwner(resource.data.shopId));
+      allow list: if signedIn() && isOwner(resource.data.shopId);
+
+      // An account can create its own membership once, as:
+      //  - the approved owner of a shop it is creating, or
+      //  - a pending worker who knows the shop's secret key.
+      allow create: if signedIn() && request.auth.uid == userId
+        && validName(request.resource.data.name)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.requestedAt == request.time
+        && (
+          (request.resource.data.role == 'owner'
+            && request.resource.data.status == 'approved'
+            && request.resource.data.keys().hasOnly(
+                 ['shopId', 'name', 'email', 'role', 'status', 'requestedAt'])
+            && ownsAfter(request.resource.data.shopId))
+          ||
+          (request.resource.data.role == 'worker'
+            && request.resource.data.status == 'pending'
+            && request.resource.data.keys().hasOnly(
+                 ['shopId', 'name', 'email', 'role', 'status', 'requestedAt', 'joinKey'])
+            && request.resource.data.joinKey == get(
+                 /databases/$(database)/documents/shops/$(request.resource.data.shopId)/private/secret
+               ).data.key)
+        );
+
+      // Only the owner approves, blocks, renames or removes, and never themselves.
+      allow update: if signedIn() && request.auth.uid != userId
+        && isOwner(resource.data.shopId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'status', 'joinKey'])
+        && request.resource.data.status in ['pending', 'approved', 'blocked']
+        && validName(request.resource.data.name);
+      allow delete: if signedIn() && request.auth.uid != userId && isOwner(resource.data.shopId);
+    }
+
+    match /shops/{shopId} {
+      allow get: if isMember(shopId) || (signedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if request.resource.data.ownerId == resource.data.ownerId
+        && (isOwner(shopId)
+            || (isMember(shopId)
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['whatsapp'])));
+
+      // The secret key: never readable by workers.
+      match /private/secret {
+        allow read: if isOwner(shopId);
+        allow create, update: if ownsAfter(shopId)
+          && request.resource.data.keys().hasOnly(['key'])
+          && request.resource.data.key is string
+          && request.resource.data.key.size() >= 4;
+      }
+
+      match /customers/{id} {
+        allow read, write: if isMember(shopId);
+      }
+
+      match /inventory/{id} {
+        allow read, write: if isMember(shopId);
+      }
+
+      // Append-only: nobody can edit or delete an entry, not even the owner.
+      match /auditLogs/{id} {
+        allow read: if isOwner(shopId);
+        allow create: if isMember(shopId)
+          && request.resource.data.keys().hasOnly(
+               ['userId', 'userName', 'section', 'action', 'details', 'timestamp'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.userName == profile().name
+          && request.resource.data.section in ['Credit', 'POS']
+          && request.resource.data.action in ['created', 'edited', 'deleted']
+          && request.resource.data.details is string
+          && request.resource.data.timestamp == request.time;
+      }
+    }
+  }
+}

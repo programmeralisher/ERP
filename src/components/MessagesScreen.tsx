@@ -37,14 +37,13 @@ export function MessagesScreen({ store }: { store: Store }) {
       ? custom
       : `Assalam o Alaikum ${c.name}, your monthly bill at ${getBrandName()} is paid. Thank you!`;
 
-  const send = (num: string, text: string, who: string) => {
+  const send = (num: string, text: string) => {
     if (!num) return;
     window.open(waLink(num, text), "_blank");
-    store.log(`Opened WhatsApp message to ${who}`);
   };
 
   const sendTo = (c: Customer) =>
-    send(c.contact, statusOf(c) === "paid" ? paidMsg(c) : unpaidMsg(c), c.name);
+    send(c.contact, statusOf(c) === "paid" ? paidMsg(c) : unpaidMsg(c));
 
   const startQueue = (list: Customer[]) => setQueue({ ids: list.map((c) => c.id), index: 0 });
   const advanceQueue = () =>
@@ -68,9 +67,7 @@ export function MessagesScreen({ store }: { store: Store }) {
           />
           <Button
             className="shrink-0"
-            onClick={() =>
-              send(manualNumber, custom.trim() || `Message from ${getBrandName()}`, manualNumber)
-            }
+            onClick={() => send(manualNumber, custom.trim() || `Message from ${getBrandName()}`)}
           >
             <Send className="h-4 w-4" /> Send
           </Button>

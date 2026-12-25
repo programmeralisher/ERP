@@ -1,19 +1,22 @@
 import * as React from "react";
+import { AuthCard } from "@/components/AuthCard";
+import { ShopFields } from "@/components/ShopFields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AuthError, signUp } from "@/lib/auth";
-import { Building2 } from "lucide-react";
+import { AuthError, discardNewAccount, errorMessage, signUp } from "@/lib/auth";
+import { checkShopForm, createOrJoinShop, emptyShopForm } from "@/lib/shop";
 
 export function Signup({
-  onSuccess,
+  onBusy,
   onSwitch,
   onBack,
 }: {
-  onSuccess: () => void;
+  /** Keeps this screen mounted until the account and the shop are both set up. */
+  onBusy: (busy: boolean) => void;
   onSwitch: () => void;
   onBack: () => void;
 }) {
-  const [name, setName] = React.useState("");
+  const [shop, setShop] = React.useState(emptyShopForm);
   const [email, setEmail] = React.useState("");
   const [pwd, setPwd] = React.useState("");
   const [confirm, setConfirm] = React.useState("");
@@ -22,97 +25,75 @@ export function Signup({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pwd !== confirm) {
-      setError("Passwords do not match.");
-      return;
-    }
-    setBusy(true);
     setError("");
+    setBusy(true);
+    onBusy(true);
+    let created = false;
     try {
-      await signUp(name, email, pwd);
-      onSuccess();
+      checkShopForm(shop);
+      if (pwd !== confirm) throw new AuthError("Passwords do not match.");
+      const user = await signUp(email, pwd);
+      created = true;
+      await createOrJoinShop(user, shop);
     } catch (err) {
-      setError(err instanceof AuthError ? err.message : "Could not create account. Try again.");
+      // Without a shop the new account is useless, so free the email to try again.
+      if (created) await discardNewAccount().catch(() => {});
+      setError(errorMessage(err, "Could not create the account."));
     } finally {
       setBusy(false);
+      onBusy(false);
     }
   };
 
-  const clear = () => setError("");
+  const input = (value: string, set: (v: string) => void) => ({
+    value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      set(e.target.value);
+      setError("");
+    },
+    className: "h-12 text-base",
+  });
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-secondary to-background px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-xl">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground">
-          <Building2 className="h-7 w-7" />
-        </div>
-        <h1 className="mt-6 text-center text-2xl font-black text-foreground">Create account</h1>
-        <p className="mt-2 text-center text-sm text-muted-foreground">
-          Sign up for ERP for Commercials
-        </p>
-        <form onSubmit={submit} className="mt-6 space-y-3">
-          <Input
-            autoFocus
-            autoComplete="name"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              clear();
-            }}
-            placeholder="Full name"
-            className="h-12 text-base"
-          />
-          <Input
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              clear();
-            }}
-            placeholder="Email"
-            className="h-12 text-base"
-          />
-          <Input
-            type="password"
-            autoComplete="new-password"
-            value={pwd}
-            onChange={(e) => {
-              setPwd(e.target.value);
-              clear();
-            }}
-            placeholder="Password (min 8 characters)"
-            className="h-12 text-base"
-          />
-          <Input
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => {
-              setConfirm(e.target.value);
-              clear();
-            }}
-            placeholder="Confirm password"
-            className="h-12 text-base"
-          />
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={busy} className="h-12 w-full text-base font-semibold">
-            {busy ? "Creating account…" : "Sign up"}
-          </Button>
-        </form>
-        <p className="mt-5 text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <button className="font-semibold text-primary underline" onClick={onSwitch}>
-            Log in
-          </button>
-        </p>
-        <button
-          className="mt-3 block w-full text-center text-xs text-muted-foreground underline"
-          onClick={onBack}
-        >
-          Back
+    <AuthCard title="Create account" subtitle="Sign up for ERP for Commercials">
+      <form onSubmit={submit} className="mt-6 space-y-3">
+        <ShopFields
+          value={shop}
+          onChange={(f) => {
+            setShop(f);
+            setError("");
+          }}
+        />
+        <Input {...input(email, setEmail)} type="email" autoComplete="email" placeholder="Email" />
+        <Input
+          {...input(pwd, setPwd)}
+          type="password"
+          autoComplete="new-password"
+          placeholder="Password (min 8 characters)"
+        />
+        <Input
+          {...input(confirm, setConfirm)}
+          type="password"
+          autoComplete="new-password"
+          placeholder="Confirm password"
+        />
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <Button type="submit" disabled={busy} className="h-12 w-full text-base font-semibold">
+          {busy ? "Please wait…" : "Sign up"}
+        </Button>
+      </form>
+      <p className="mt-5 text-center text-sm text-muted-foreground">
+        Already have an account?{" "}
+        <button className="font-semibold text-primary underline" onClick={onSwitch}>
+          Log in
         </button>
-      </div>
-    </main>
+      </p>
+      <button
+        className="mt-3 block w-full text-center text-xs text-muted-foreground underline"
+        onClick={onBack}
+      >
+        Back
+      </button>
+    </AuthCard>
   );
 }

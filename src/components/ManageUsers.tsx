@@ -1,0 +1,255 @@
+/** Owner only: requests, workers, secret key, import and audit log. */
+import * as React from "react";
+import { toast } from "sonner";
+import { AuditLog } from "@/components/AuditLog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { Actor } from "@/lib/audit";
+import { errorMessage } from "@/lib/auth";
+import { findLocalRecords, importRecords, type LocalRecords } from "@/lib/import-local";
+import {
+  removeMember,
+  renameMember,
+  setMemberStatus,
+  updateSecretKey,
+  useMembers,
+  useSecretKey,
+  type Member,
+} from "@/lib/shop";
+import { ArrowLeft, Check, Eye, EyeOff, Pencil, X } from "lucide-react";
+
+const run = (task: Promise<unknown>, done?: string) =>
+  task
+    .then(() => done && toast.success(done))
+    .catch((err) => toast.error(errorMessage(err, "That did not work.")));
+
+export function ManageUsers({ actor, onBack }: { actor: Actor; onBack: () => void }) {
+  const members = useMembers(actor.shopId);
+  const workers = members.filter((m) => m.role === "worker");
+  const pending = workers.filter((m) => m.status === "pending");
+  const others = workers.filter((m) => m.status !== "pending");
+
+  return (
+    <main className="min-h-screen bg-background px-4 py-6">
+      <div className="mx-auto w-full max-w-4xl space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-black text-foreground">Manage Users</h1>
+          <Button variant="outline" size="sm" onClick={onBack}>
+            <ArrowLeft className="h-4 w-4" /> Menu
+          </Button>
+        </div>
+
+        <ShopAccess shopId={actor.shopId} />
+
+        <Card title={`Pending requests (${pending.length})`}>
+          {pending.length === 0 && <Empty>No one is waiting.</Empty>}
+          {pending.map((m) => (
+            <Row key={m.uid} member={m}>
+              <Button
+                size="sm"
+                variant="success"
+                onClick={() => run(setMemberStatus(m.uid, "approved"), `${m.name} approved`)}
+              >
+                <Check className="h-4 w-4" /> Approve
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => run(removeMember(m.uid))}>
+                <X className="h-4 w-4" /> Reject
+              </Button>
+            </Row>
+          ))}
+        </Card>
+
+        <Card title={`Workers (${others.length})`}>
+          {others.length === 0 && <Empty>No workers yet.</Empty>}
+          {others.map((m) => (
+            <Worker key={m.uid} member={m} />
+          ))}
+        </Card>
+
+        <ImportCard actor={actor} />
+        <AuditLog shopId={actor.shopId} members={members} />
+      </div>
+    </main>
+  );
+}
+
+function ShopAccess({ shopId }: { shopId: string }) {
+  const key = useSecretKey(shopId);
+  const [show, setShow] = React.useState(false);
+  const [next, setNext] = React.useState("");
+
+  return (
+    <Card title="Invite workers">
+      <p className="text-sm text-muted-foreground">
+        A worker signs up with their own email, then enters this Shop ID and the secret key. Do not
+        share your own password.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-border p-3">
+          <p className="text-xs text-muted-foreground">Shop ID</p>
+          <p className="font-mono text-lg font-black tracking-widest text-foreground">{shopId}</p>
+        </div>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-border p-3">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Secret key</p>
+            <p className="truncate font-mono text-lg font-black text-foreground">
+              {show ? key : "••••••"}
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={show ? "Hide key" : "Show key"}
+            onClick={() => setShow((s) => !s)}
+          >
+            {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </Button>
+        </div>
+      </div>
+      <form
+        className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(
+            updateSecretKey(shopId, next).then(() => setNext("")),
+            "Secret key changed",
+          );
+        }}
+      >
+        <Input
+          type="password"
+          autoComplete="off"
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+          placeholder="New secret key"
+        />
+        <Button type="submit" disabled={!next.trim()}>
+          Change key
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+function Worker({ member }: { member: Member }) {
+  const [name, setName] = React.useState<string | null>(null);
+  const blocked = member.status === "blocked";
+
+  if (name !== null)
+    return (
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) run(renameMember(member.uid, name));
+          setName(null);
+        }}
+      >
+        <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        <Button type="submit">Save</Button>
+        <Button type="button" variant="ghost" onClick={() => setName(null)}>
+          Cancel
+        </Button>
+      </form>
+    );
+
+  return (
+    <Row member={member}>
+      <Button size="sm" variant="ghost" onClick={() => setName(member.name)}>
+        <Pencil className="h-4 w-4" /> Rename
+      </Button>
+      <Button
+        size="sm"
+        variant={blocked ? "success" : "outline"}
+        onClick={() => run(setMemberStatus(member.uid, blocked ? "approved" : "blocked"))}
+      >
+        {blocked ? "Unblock" : "Block"}
+      </Button>
+      <Button
+        size="sm"
+        variant="destructive"
+        onClick={() => {
+          if (window.confirm(`Remove ${member.name} from this shop?`))
+            run(removeMember(member.uid));
+        }}
+      >
+        Remove
+      </Button>
+    </Row>
+  );
+}
+
+function Row({ member, children }: { member: Member; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
+      <div className="min-w-0">
+        <p className="truncate font-semibold text-foreground">
+          {member.name}
+          {member.status === "blocked" && (
+            <span className="ml-2 text-xs font-semibold text-destructive">Blocked</span>
+          )}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {member.email}
+          {member.requestedAt && ` · asked ${member.requestedAt.toLocaleString("en-GB")}`}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
+
+function ImportCard({ actor }: { actor: Actor }) {
+  const [sources] = React.useState<LocalRecords[]>(findLocalRecords);
+  const [busy, setBusy] = React.useState("");
+  if (!sources.length) return null;
+
+  const start = async (r: LocalRecords) => {
+    if (!window.confirm(`Copy "${r.label}" into this shop?`)) return;
+    setBusy(r.id);
+    await run(
+      importRecords(actor, r).then((n) =>
+        toast.success(`Added ${n.customers} ledgers and ${n.inventory} inventory items`),
+      ),
+    );
+    setBusy("");
+  };
+
+  return (
+    <Card title="Records saved on this device">
+      <p className="text-sm text-muted-foreground">
+        Saved by the earlier version of the app. Copying them adds only what the shop does not have,
+        and leaves the originals here.
+      </p>
+      {sources.map((r) => (
+        <div
+          key={r.id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3"
+        >
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-foreground">{r.label}</p>
+            <p className="text-xs text-muted-foreground">
+              {r.customers.length} ledgers · {r.inventory.length} inventory items
+            </p>
+          </div>
+          <Button size="sm" disabled={!!busy} onClick={() => start(r)}>
+            {busy === r.id ? "Copying…" : "Copy to shop"}
+          </Button>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <h2 className="text-base font-bold text-foreground">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm text-muted-foreground">{children}</p>;
+}

@@ -1,22 +1,14 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { Toaster } from "sonner";
 import { LandingScreen } from "@/components/LandingScreen";
 import { Login } from "@/components/Login";
+import { ShopApp } from "@/components/ShopApp";
+import { ShopSetup } from "@/components/ShopSetup";
 import { Signup } from "@/components/Signup";
+import { StatusScreen } from "@/components/StatusScreen";
 import { onAuthChange, signOut, type AuthUser } from "@/lib/auth";
-import { setBrandName } from "@/lib/brand";
-import { HubScreen, type Section } from "@/components/HubScreen";
-import { ComingSoon } from "@/components/ComingSoon";
-import { PosScreen } from "@/components/PosScreen";
-import { Dashboard } from "@/components/Dashboard";
-import { CreditsScreen } from "@/components/CreditsScreen";
-import { LedgerScreen } from "@/components/LedgerScreen";
-import { ReportsScreen } from "@/components/ReportsScreen";
-import { MessagesScreen } from "@/components/MessagesScreen";
-import { SettingsScreen } from "@/components/SettingsScreen";
-import { useAppStore } from "@/lib/store";
-import { Button } from "@/components/ui/button";
-import { ArrowLeft, BarChart3, MessageCircle, Settings, Stethoscope, Wallet } from "lucide-react";
+import { useProfile } from "@/lib/shop";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -39,44 +31,33 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Tab = "dashboard" | "credits" | "reports" | "messages" | "settings";
-
 function Index() {
-  const [authed, setAuthed] = React.useState(false);
-  const [authReady, setAuthReady] = React.useState(false);
-  const [user, setUser] = React.useState<AuthUser | null>(null);
-  const store = useAppStore(user?.uid ?? null);
-  const [section, setSection] = React.useState<Section | null>(null);
-  const [view, setView] = React.useState<"landing" | "login" | "signup">("landing");
-  const [tab, setTab] = React.useState<Tab>("dashboard");
-  const [ledgerId, setLedgerId] = React.useState<string | null>(null);
-
-  React.useEffect(
-    () =>
-      onAuthChange((u) => {
-        setUser(u);
-        setBrandName(u?.name ?? "");
-        setAuthed(!!u);
-        setAuthReady(true);
-      }),
-    [],
+  return (
+    <>
+      <Screens />
+      <Toaster richColors position="top-center" />
+    </>
   );
+}
 
-  if (!authReady) return null;
+function Screens() {
+  // undefined until Firebase has restored (or ruled out) a session
+  const [user, setUser] = React.useState<AuthUser | null | undefined>(undefined);
+  const [view, setView] = React.useState<"landing" | "login" | "signup">("landing");
+  const [signingUp, setSigningUp] = React.useState(false);
+  const profile = useProfile(user?.uid ?? null);
 
-  if (!authed) {
+  React.useEffect(() => onAuthChange(setUser), []);
+
+  if (user === undefined) return null;
+
+  if (!user || signingUp) {
     if (view === "login")
-      return (
-        <Login
-          onSuccess={() => setAuthed(true)}
-          onSwitch={() => setView("signup")}
-          onBack={() => setView("landing")}
-        />
-      );
+      return <Login onSwitch={() => setView("signup")} onBack={() => setView("landing")} />;
     if (view === "signup")
       return (
         <Signup
-          onSuccess={() => setAuthed(true)}
+          onBusy={setSigningUp}
           onSwitch={() => setView("login")}
           onBack={() => setView("landing")}
         />
@@ -84,115 +65,42 @@ function Index() {
     return <LandingScreen onLogin={() => setView("login")} onSignup={() => setView("signup")} />;
   }
 
-  if (!store.ready) return null;
-
   const handleSignOut = async () => {
-    await signOut();
-    setAuthed(false);
     setView("landing");
-    setSection(null);
-    setTab("dashboard");
-    setLedgerId(null);
+    await signOut();
   };
 
-  const businessName = user?.name || "ERP";
+  if (profile.state === "loading")
+    return <p className="p-10 text-center text-sm text-muted-foreground">Loading…</p>;
+  if (profile.state === "error")
+    return (
+      <StatusScreen
+        title="Cannot load your account"
+        message={`Check that Firestore is set up and its rules are published. (${profile.code})`}
+        onSignOut={handleSignOut}
+      />
+    );
+  if (profile.state === "none") return <ShopSetup user={user} onSignOut={handleSignOut} />;
 
-  if (section === null)
-    return <HubScreen name={businessName} onOpen={setSection} onSignOut={handleSignOut} />;
-  if (section === "pos" && user)
-    return <PosScreen userId={user.uid} onBack={() => setSection(null)} />;
-  if (section === "users")
-    return <ComingSoon title="Manage Users" onBack={() => setSection(null)} />;
-
-  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "credits", label: "Credits", icon: <Wallet className="h-4 w-4" /> },
-    { id: "reports", label: "Reports", icon: <BarChart3 className="h-4 w-4" /> },
-    { id: "messages", label: "Send messages", icon: <MessageCircle className="h-4 w-4" /> },
-    { id: "settings", label: "Setting", icon: <Settings className="h-4 w-4" /> },
-  ];
+  const { member } = profile;
+  if (member.status === "pending")
+    return (
+      <StatusScreen
+        title="Pending approval"
+        message="The shop owner needs to approve your request. This screen updates by itself."
+        onSignOut={handleSignOut}
+      />
+    );
+  if (member.status !== "approved")
+    return (
+      <StatusScreen
+        title="Access blocked"
+        message="The shop owner has blocked this account."
+        onSignOut={handleSignOut}
+      />
+    );
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
-          <button
-            className="flex min-w-0 items-center gap-3 text-left"
-            onClick={() => {
-              setTab("dashboard");
-              setLedgerId(null);
-            }}
-          >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-              <Stethoscope className="h-5 w-5" />
-            </span>
-            <h1 className="truncate text-base font-black text-foreground sm:text-lg">
-              {businessName}
-            </h1>
-          </button>
-          <Button variant="outline" size="sm" onClick={() => setSection(null)}>
-            <ArrowLeft className="h-4 w-4" />
-            Menu
-          </Button>
-        </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-5">
-        {tab === "dashboard" && (
-          <div className="space-y-6">
-            <Dashboard data={store.data} />
-            <div className="grid gap-3">
-              {tabs.map((t) => (
-                <Button
-                  key={t.id}
-                  variant="outline"
-                  className="h-14 w-full justify-start text-base font-semibold"
-                  onClick={() => setTab(t.id)}
-                >
-                  {t.icon}
-                  {t.label}
-                </Button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {tab === "credits" &&
-          (ledgerId ? (
-            <LedgerScreen store={store} customerId={ledgerId} onBack={() => setLedgerId(null)} />
-          ) : (
-            <CreditsScreen store={store} onOpen={(c) => setLedgerId(c.id)} />
-          ))}
-
-        {tab === "reports" && <ReportsScreen store={store} />}
-        {tab === "messages" && <MessagesScreen store={store} />}
-        {tab === "settings" && <SettingsScreen store={store} onSignOut={handleSignOut} />}
-      </main>
-
-      <nav className="sticky bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto grid max-w-5xl grid-cols-5 gap-1 px-2 py-2">
-          {[
-            { id: "dashboard" as Tab, label: "Home", icon: <Stethoscope className="h-4 w-4" /> },
-            ...tabs,
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => {
-                setTab(t.id);
-                if (t.id !== "credits") setLedgerId(null);
-              }}
-              className={
-                "flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] font-medium transition-colors " +
-                (tab === t.id
-                  ? "bg-secondary text-primary"
-                  : "text-muted-foreground hover:bg-accent")
-              }
-            >
-              {t.icon}
-              <span className="truncate">{t.label}</span>
-            </button>
-          ))}
-        </div>
-      </nav>
-    </div>
+    <ShopApp key={`${member.shopId}:${member.uid}`} member={member} onSignOut={handleSignOut} />
   );
 }

@@ -139,23 +139,21 @@ export function LedgerScreen({
               <tr key={e.id} className="border-t border-border">
                 <td className="px-3 py-1.5 text-muted-foreground">{i + 1}</td>
                 <td className="px-3 py-1.5">
-                  <input
+                  <EditableCell
                     className="w-full rounded bg-transparent px-1 py-1 outline-none focus:bg-accent"
                     value={e.description}
-                    onChange={(ev) => store.editEntry(c.id, e.id, { description: ev.target.value })}
+                    onSave={(v) => store.editEntry(c.id, e.id, { description: v })}
                   />
                 </td>
                 <td className="px-3 py-1.5 text-right">
-                  <input
+                  <EditableCell
                     className={
                       "w-24 rounded bg-transparent px-1 py-1 text-right outline-none focus:bg-accent " +
                       (e.type === "payment" ? "text-success" : "")
                     }
-                    value={e.amount}
+                    value={String(e.amount)}
                     inputMode="numeric"
-                    onChange={(ev) =>
-                      store.editEntry(c.id, e.id, { amount: Number(ev.target.value) || 0 })
-                    }
+                    onSave={(v) => store.editEntry(c.id, e.id, { amount: Number(v) || 0 })}
                   />
                   {e.type === "payment" && <span className="ml-1 text-xs text-success">paid</span>}
                 </td>
@@ -217,5 +215,31 @@ export function LedgerScreen({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function EditableCell({
+  value,
+  onSave,
+  ...props
+}: {
+  value: string;
+  onSave: (value: string) => void;
+  className: string;
+  inputMode?: "numeric";
+}) {
+  // null while not being edited, so changes from other devices show through
+  const [draft, setDraft] = React.useState<string | null>(null);
+  return (
+    <input
+      {...props}
+      value={draft ?? value}
+      onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onBlur={() => {
+        if (draft !== null && draft !== value) onSave(draft);
+        setDraft(null);
+      }}
+    />
   );
 }

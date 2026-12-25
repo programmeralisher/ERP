@@ -9,9 +9,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { reauthenticate } from "@/lib/auth";
-import { balanceOf, fmtDateTime, fmtMoney, type Store } from "@/lib/store";
+import { balanceOf, fmtMoney, type Store } from "@/lib/store";
 import { downloadBackupPdf } from "@/lib/pdf";
-import { Download, History, LogOut, Moon, Sun, Trash2 } from "lucide-react";
+import { Download, LogOut, Moon, Sun, Trash2 } from "lucide-react";
 
 export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: () => void }) {
   const { settings } = store.data;
@@ -20,7 +20,6 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
   const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [pwd, setPwd] = React.useState("");
   const [err, setErr] = React.useState("");
-  const [historyOpen, setHistoryOpen] = React.useState(false);
 
   React.useEffect(() => setWa(settings.whatsapp), [settings.whatsapp]);
 
@@ -60,7 +59,6 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
             className="shrink-0"
             onClick={() => {
               store.setSettings({ whatsapp: wa.trim() });
-              store.log(`Changed connected WhatsApp number`);
             }}
           >
             Save
@@ -79,22 +77,13 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
       </Section>
 
       <Section title="Data">
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Button
-            variant="outline"
-            className="h-11 justify-start"
-            onClick={() => setHistoryOpen(true)}
-          >
-            <History className="h-4 w-4" /> See history
-          </Button>
-          <Button
-            variant="outline"
-            className="h-11 justify-start"
-            onClick={() => downloadBackupPdf(store.data)}
-          >
-            <Download className="h-4 w-4" /> Backup all data (PDF)
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          className="h-11 w-full justify-start"
+          onClick={() => downloadBackupPdf(store.data)}
+        >
+          <Download className="h-4 w-4" /> Backup all data (PDF)
+        </Button>
       </Section>
 
       <Button variant="destructive" className="h-11 w-full" onClick={onSignOut}>
@@ -146,25 +135,6 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
               Delete permanently
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Recent activity</DialogTitle>
-          </DialogHeader>
-          <div className="max-h-80 space-y-2 overflow-auto">
-            {store.data.history.length === 0 && (
-              <p className="text-sm text-muted-foreground">Nothing yet.</p>
-            )}
-            {store.data.history.map((h) => (
-              <div key={h.id} className="rounded-xl border border-border p-3">
-                <p className="text-sm text-foreground">{h.text}</p>
-                <p className="text-xs text-muted-foreground">{fmtDateTime(h.at)}</p>
-              </div>
-            ))}
-          </div>
         </DialogContent>
       </Dialog>
     </div>

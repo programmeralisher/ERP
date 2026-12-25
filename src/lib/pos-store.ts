@@ -1,4 +1,8 @@
 import * as React from "react";
+import { collection, doc, onSnapshot, writeBatch } from "firebase/firestore";
+import { toast } from "sonner";
+import { addAudit, commit, type Actor } from "./audit";
+import { db } from "./firebase";
 
 export interface InventoryItem {
   id: string;
@@ -9,8 +13,6 @@ export interface InventoryItem {
   price: number | null;
   addedAt: string;
 }
-
-const keyFor = (uid: string) => `erp-pos-inventory-v1:${uid}`;
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
@@ -31,32 +33,42 @@ export function expiryStatus(iso: string): "expired" | "soon" | "ok" | "none" {
   return "ok";
 }
 
-export function useInventory(userId: string) {
+export function useInventory(actor: Actor) {
   const [items, setItems] = React.useState<InventoryItem[]>([]);
-  const [ready, setReady] = React.useState(false);
+  const { shopId } = actor;
 
-  React.useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(keyFor(userId));
-      setItems(raw ? (JSON.parse(raw) as InventoryItem[]) : []);
-    } catch {
-      setItems([]);
-    }
-    setReady(true);
-  }, [userId]);
+  React.useEffect(
+    () =>
+      onSnapshot(
+        collection(db, "shops", shopId, "inventory"),
+        (snap) =>
+          setItems(
+            snap.docs
+              .map((d) => ({ ...(d.data() as Omit<InventoryItem, "id">), id: d.id }))
+              .sort((a, b) => b.addedAt.localeCompare(a.addedAt)),
+          ),
+        () => toast.error("Could not load the inventory."),
+      ),
+    [shopId],
+  );
 
-  React.useEffect(() => {
-    if (!ready) return;
-    window.localStorage.setItem(keyFor(userId), JSON.stringify(items));
-  }, [items, ready, userId]);
+  const ref = (id: string) => doc(db, "shops", shopId, "inventory", id);
 
-  const addItem = React.useCallback((input: Omit<InventoryItem, "id" | "addedAt">) => {
-    setItems((list) => [{ ...input, id: uid(), addedAt: new Date().toISOString() }, ...list]);
-  }, []);
+  const addItem = (input: Omit<InventoryItem, "id" | "addedAt">) => {
+    const batch = writeBatch(db);
+    batch.set(ref(uid()), { ...input, addedAt: new Date().toISOString() });
+    addAudit(batch, actor, "POS", "created", `Inventory item "${input.name}"`);
+    commit(batch);
+  };
 
-  const removeItem = React.useCallback((id: string) => {
-    setItems((list) => list.filter((i) => i.id !== id));
-  }, []);
+  const removeItem = (id: string) => {
+    const item = items.find((i) => i.id === id);
+    if (!item) return;
+    const batch = writeBatch(db);
+    batch.delete(ref(id));
+    addAudit(batch, actor, "POS", "deleted", `Inventory item "${item.name}"`);
+    commit(batch);
+  };
 
   return { items, addItem, removeItem };
 }

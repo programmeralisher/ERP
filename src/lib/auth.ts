@@ -1,130 +1,88 @@
-/**
- * Auth service — the ONLY file the UI talks to for authentication.
- *
- * Right now it uses a DEV-ONLY local adapter (accounts live in this browser's
- * localStorage, passwords are PBKDF2-hashed). This is a placeholder so the
- * login/signup UI can be built and tested.
- *
- * When Firebase is connected, replace the body of each exported function with
- * the Firebase equivalent (see src/lib/auth.firebase.example.ts). The function
- * signatures below must stay the same, so no UI code changes are needed.
- */
+/** The only file the UI talks to for authentication (Firebase Email/Password). */
+import { FirebaseError } from "firebase/app";
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+} from "firebase/auth";
+import { auth } from "./firebase";
 
 export interface AuthUser {
   uid: string;
   email: string;
-  name: string;
 }
 
 export class AuthError extends Error {}
 
-type Listener = (user: AuthUser | null) => void;
-
-const USERS_KEY = "erp-dev-users-v1";
-const SESSION_KEY = "erp-dev-session-v1";
-const listeners = new Set<Listener>();
-
-interface StoredUser extends AuthUser {
-  salt: string;
-  hash: string;
-}
-
-const enc = new TextEncoder();
-const toHex = (b: ArrayBuffer | Uint8Array) =>
-  Array.from(b instanceof Uint8Array ? b : new Uint8Array(b))
-    .map((x) => x.toString(16).padStart(2, "0"))
-    .join("");
-
-async function hashPassword(password: string, saltHex: string) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
-    "deriveBits",
-  ]);
-  const salt = new Uint8Array(saltHex.match(/.{2}/g)!.map((h) => parseInt(h, 16)));
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations: 150_000 },
-    key,
-    256,
-  );
-  return toHex(bits);
-}
-
-const readUsers = (): StoredUser[] => {
-  try {
-    return JSON.parse(window.localStorage.getItem(USERS_KEY) || "[]");
-  } catch {
-    return [];
-  }
-};
-const writeUsers = (u: StoredUser[]) => window.localStorage.setItem(USERS_KEY, JSON.stringify(u));
-
-const publicUser = ({ uid, email, name }: StoredUser): AuthUser => ({ uid, email, name });
-
-function setSession(user: AuthUser | null) {
-  if (user) window.localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  else window.localStorage.removeItem(SESSION_KEY);
-  listeners.forEach((l) => l(user));
-}
-
 export const validateEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
-export async function signUp(name: string, email: string, password: string): Promise<AuthUser> {
-  const e = email.trim().toLowerCase();
-  if (!name.trim()) throw new AuthError("Please enter your name.");
-  if (!validateEmail(e)) throw new AuthError("Please enter a valid email address.");
+const messages: Record<string, string> = {
+  "auth/email-already-in-use":
+    "An account with this email already exists. Log in instead, then finish joining.",
+  "auth/invalid-email": "Please enter a valid email address.",
+  "auth/invalid-credential": "Incorrect email or password.",
+  "auth/user-not-found": "Incorrect email or password.",
+  "auth/wrong-password": "Incorrect email or password.",
+  "auth/weak-password": "Please choose a stronger password.",
+  "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
+  "auth/network-request-failed": "No internet connection.",
+  "auth/operation-not-allowed":
+    "Email/password sign-in is not enabled in the Firebase console yet.",
+  "auth/configuration-not-found": "Authentication is not set up in the Firebase console yet.",
+};
+
+/** Turns any error from Firebase into a sentence we can show. */
+export function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof AuthError) return err.message;
+  if (err instanceof FirebaseError) return messages[err.code] ?? `${fallback} (${err.code})`;
+  return fallback;
+}
+
+export async function signUp(email: string, password: string): Promise<AuthUser> {
+  if (!validateEmail(email)) throw new AuthError("Please enter a valid email address.");
   if (password.length < 8) throw new AuthError("Password must be at least 8 characters.");
-  const users = readUsers();
-  if (users.some((u) => u.email === e))
-    throw new AuthError("An account with this email already exists.");
-  const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
-  const user: StoredUser = {
-    uid: crypto.randomUUID(),
-    email: e,
-    name: name.trim(),
-    salt,
-    hash: await hashPassword(password, salt),
-  };
-  writeUsers([...users, user]);
-  const pub = publicUser(user);
-  setSession(pub);
-  return pub;
+  const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  return { uid: user.uid, email: user.email ?? "" };
 }
 
-export async function signIn(email: string, password: string): Promise<AuthUser> {
-  const e = email.trim().toLowerCase();
-  const user = readUsers().find((u) => u.email === e);
-  if (!user || (await hashPassword(password, user.salt)) !== user.hash)
-    throw new AuthError("Incorrect email or password.");
-  const pub = publicUser(user);
-  setSession(pub);
-  return pub;
+export async function signIn(email: string, password: string) {
+  await signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
-export async function signOut(): Promise<void> {
-  setSession(null);
+export const signOut = () => firebaseSignOut(auth);
+
+export async function resetPassword(email: string) {
+  if (!validateEmail(email)) throw new AuthError("Enter your email address first.");
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+  } catch (err) {
+    // Stay silent, so this cannot be used to find out which emails have accounts.
+    if (!(err instanceof FirebaseError && err.code === "auth/user-not-found")) throw err;
+  }
+}
+
+/** Removes a just-created account when joining or creating a shop fails. */
+export async function discardNewAccount() {
+  if (auth.currentUser) await deleteUser(auth.currentUser);
 }
 
 /** Re-checks the current user's password (used before destructive actions). */
 export async function reauthenticate(password: string): Promise<boolean> {
-  const session = getCurrentUser();
-  if (!session) return false;
-  const user = readUsers().find((u) => u.uid === session.uid);
-  return !!user && (await hashPassword(password, user.salt)) === user.hash;
-}
-
-export function getCurrentUser(): AuthUser | null {
-  if (typeof window === "undefined") return null;
+  const user = auth.currentUser;
+  if (!user?.email || !password) return false;
   try {
-    return JSON.parse(window.localStorage.getItem(SESSION_KEY) || "null");
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
 
-/** Subscribe to auth changes. Fires once immediately with the current user. */
-export function onAuthChange(cb: Listener): () => void {
-  listeners.add(cb);
-  cb(getCurrentUser());
-  return () => {
-    listeners.delete(cb);
-  };
+export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
+  return onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email ?? "" } : null));
 }

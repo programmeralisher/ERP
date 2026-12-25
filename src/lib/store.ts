@@ -1,4 +1,18 @@
 import * as React from "react";
+import {
+  arrayUnion,
+  collection,
+  deleteField,
+  doc,
+  onSnapshot,
+  writeBatch,
+  type UpdateData,
+  type DocumentData,
+} from "firebase/firestore";
+import { toast } from "sonner";
+import { addAudit, commit, type Action, type Actor } from "./audit";
+import { db } from "./firebase";
+import { setShopWhatsapp, type Shop } from "./shop";
 
 export type EntryType = "item" | "payment";
 
@@ -19,12 +33,6 @@ export interface Customer {
   updatedAt: string; // ISO
 }
 
-export interface HistoryItem {
-  id: string;
-  at: string;
-  text: string;
-}
-
 export interface Settings {
   theme: "light" | "dark";
   whatsapp: string;
@@ -32,19 +40,8 @@ export interface Settings {
 
 export interface AppData {
   customers: Customer[];
-  history: HistoryItem[];
   settings: Settings;
 }
-
-/** Single ledger shared by every account, used before ledgers were saved per account. */
-const LEGACY_KEY = "zeeshan-medical-khatta-v1";
-const keyFor = (userId: string) => `erp-khata-v1:${userId}`;
-
-const defaultData: AppData = {
-  customers: [],
-  history: [],
-  settings: { theme: "light", whatsapp: "" },
-};
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
@@ -78,150 +75,173 @@ export const lastPaymentOf = (c: Customer) =>
     .filter((e) => e.type === "payment")
     .sort((a, b) => +new Date(b.date) - +new Date(a.date))[0];
 
-/** The first account to sign in takes over the old shared ledger. */
-function claimLegacyLedger(userId: string) {
-  const legacy = window.localStorage.getItem(LEGACY_KEY);
-  if (legacy === null || window.localStorage.getItem(keyFor(userId)) !== null) return;
-  window.localStorage.setItem(keyFor(userId), legacy);
-  window.localStorage.removeItem(LEGACY_KEY);
-}
+/** Firestore keeps entries as a map so two people can edit different entries at once. */
+export const toCustomer = (id: string, d: DocumentData): Customer => ({
+  id,
+  name: d["name"],
+  contact: d["contact"] ?? "",
+  entries: Object.entries((d["entries"] ?? {}) as Record<string, Omit<Entry, "id">>)
+    .filter(([, e]) => e.type)
+    .map(([entryId, e]) => ({ ...e, id: entryId }))
+    .sort((a, b) => a.date.localeCompare(b.date)),
+  paidMonths: d["paidMonths"] ?? [],
+  updatedAt: d["updatedAt"],
+});
 
-function load(userId: string): AppData {
-  try {
-    claimLegacyLedger(userId);
-    const raw = window.localStorage.getItem(keyFor(userId));
-    if (!raw) return defaultData;
-    const parsed = JSON.parse(raw) as AppData;
-    return { ...defaultData, ...parsed, settings: { ...defaultData.settings, ...parsed.settings } };
-  } catch {
-    return defaultData;
-  }
-}
+export function useAppStore(actor: Actor, shop: Shop | null) {
+  const { uid: userId, shopId, name: userName } = actor;
+  const themeKey = `erp-theme:${userId}`;
+  const [customers, setCustomers] = React.useState<Customer[]>([]);
+  const [ready, setReady] = React.useState(false);
+  const [theme, setTheme] = React.useState<Settings["theme"]>(() =>
+    window.localStorage.getItem(themeKey) === "dark" ? "dark" : "light",
+  );
 
-const signedOut: { owner: string | null; data: AppData } = { owner: null, data: defaultData };
+  React.useEffect(
+    () =>
+      onSnapshot(
+        collection(db, "shops", shopId, "customers"),
+        (snap) => {
+          setCustomers(
+            snap.docs
+              .map((d) => ({
+                created: String(d.data()["createdAt"]),
+                c: toCustomer(d.id, d.data()),
+              }))
+              .sort((a, b) => b.created.localeCompare(a.created))
+              .map((x) => x.c),
+          );
+          setReady(true);
+        },
+        () => toast.error("Could not load the credit records."),
+      ),
+    [shopId],
+  );
 
-export function useAppStore(userId: string | null) {
-  // The data and the account it belongs to change together, so one account's
-  // ledger can never be written under another's key.
-  const [state, setState] = React.useState(signedOut);
-  const ready = userId !== null && state.owner === userId;
-  const data = ready ? state.data : defaultData;
-
+  // The theme is a preference of this device, not of the shop.
   React.useEffect(() => {
-    setState(userId ? { owner: userId, data: load(userId) } : signedOut);
-  }, [userId]);
+    window.localStorage.setItem(themeKey, theme);
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    return () => document.documentElement.classList.remove("dark");
+  }, [theme, themeKey]);
 
-  React.useEffect(() => {
-    if (state.owner) window.localStorage.setItem(keyFor(state.owner), JSON.stringify(state.data));
-    document.documentElement.classList.toggle("dark", state.data.settings.theme === "dark");
-  }, [state]);
+  const whatsapp = shop?.whatsapp ?? "";
+  const data = React.useMemo<AppData>(
+    () => ({ customers, settings: { theme, whatsapp } }),
+    [customers, theme, whatsapp],
+  );
 
-  const setData = React.useCallback((update: (d: AppData) => AppData) => {
-    setState((s) => (s.owner ? { owner: s.owner, data: update(s.data) } : s));
-  }, []);
+  const who = React.useMemo(
+    () => ({ uid: userId, shopId, name: userName }),
+    [userId, shopId, userName],
+  );
 
-  const log = React.useCallback(
-    (text: string) => {
-      setData((d) => ({
-        ...d,
-        history: [{ id: uid(), at: new Date().toISOString(), text }, ...d.history].slice(0, 500),
-      }));
+  const ref = (id: string) => doc(db, "shops", shopId, "customers", id);
+  const find = (id: string) => customers.find((c) => c.id === id);
+
+  const change = (id: string, patch: UpdateData<DocumentData>, action: Action, details: string) => {
+    const batch = writeBatch(db);
+    batch.update(ref(id), { ...patch, updatedAt: new Date().toISOString() });
+    addAudit(batch, who, "Credit", action, details);
+    commit(batch);
+  };
+
+  return {
+    data,
+    ready,
+    addCustomer(name: string, contact: string) {
+      const id = uid();
+      const now = new Date().toISOString();
+      const batch = writeBatch(db);
+      batch.set(ref(id), {
+        name,
+        contact,
+        entries: {},
+        paidMonths: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+      addAudit(batch, who, "Credit", "created", `New ledger for ${name}`);
+      commit(batch);
     },
-    [setData],
-  );
-
-  const updateCustomer = React.useCallback(
-    (id: string, fn: (c: Customer) => Customer) => {
-      setData((d) => ({
-        ...d,
-        customers: d.customers.map((c) =>
-          c.id === id ? { ...fn(c), updatedAt: new Date().toISOString() } : c,
-        ),
-      }));
+    deleteCustomer(id: string) {
+      const c = find(id);
+      if (!c) return;
+      const batch = writeBatch(db);
+      batch.delete(ref(id));
+      addAudit(
+        batch,
+        who,
+        "Credit",
+        "deleted",
+        `Ledger of ${c.name} (${c.entries.length} entries, balance ${fmtMoney(balanceOf(c))})`,
+      );
+      commit(batch);
     },
-    [setData],
-  );
-
-  const api = React.useMemo(
-    () => ({
-      addCustomer(name: string, contact: string) {
-        const c: Customer = {
-          id: uid(),
-          name,
-          contact,
-          entries: [],
-          paidMonths: [],
-          updatedAt: new Date().toISOString(),
-        };
-        setData((d) => ({ ...d, customers: [c, ...d.customers] }));
-        log(`Created new ledger for ${name}`);
-        return c;
-      },
-      deleteCustomer(id: string) {
-        setData((d) => {
-          const c = d.customers.find((x) => x.id === id);
-          return {
-            ...d,
-            customers: d.customers.filter((x) => x.id !== id),
-            history: c
-              ? [
-                  { id: uid(), at: new Date().toISOString(), text: `Deleted ledger of ${c.name}` },
-                  ...d.history,
-                ]
-              : d.history,
-          };
-        });
-      },
-      addEntry(customerId: string, entry: Omit<Entry, "id">) {
-        const e: Entry = { ...entry, id: uid() };
-        updateCustomer(customerId, (c) => ({ ...c, entries: [...c.entries, e] }));
-        setData((d) => {
-          const name = d.customers.find((c) => c.id === customerId)?.name ?? "";
-          return {
-            ...d,
-            history: [
-              {
-                id: uid(),
-                at: new Date().toISOString(),
-                text:
-                  entry.type === "payment"
-                    ? `Recorded payment ${fmtMoney(entry.amount)} in ${name}'s ledger`
-                    : `Added "${entry.description}" ${fmtMoney(entry.amount)} in ${name}'s ledger`,
-              },
-              ...d.history,
-            ],
-          };
-        });
-      },
-      editEntry(customerId: string, entryId: string, patch: Partial<Entry>) {
-        updateCustomer(customerId, (c) => ({
-          ...c,
-          entries: c.entries.map((e) => (e.id === entryId ? { ...e, ...patch } : e)),
-        }));
-      },
-      removeEntry(customerId: string, entryId: string) {
-        updateCustomer(customerId, (c) => ({
-          ...c,
-          entries: c.entries.filter((e) => e.id !== entryId),
-        }));
-        log(`Erased an entry from a ledger`);
-      },
-      markPaid(customerId: string, month: string) {
-        updateCustomer(customerId, (c) => ({
-          ...c,
-          paidMonths: c.paidMonths.includes(month) ? c.paidMonths : [...c.paidMonths, month],
-        }));
-        log(`Marked ${month} as paid`);
-      },
-      setSettings(patch: Partial<Settings>) {
-        setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
-      },
-      log,
-    }),
-    [log, setData, updateCustomer],
-  );
-
-  return { data, ready, ...api };
+    addEntry(customerId: string, entry: Omit<Entry, "id">) {
+      const c = find(customerId);
+      if (!c) return;
+      const what =
+        entry.type === "payment"
+          ? `Payment ${fmtMoney(entry.amount)}`
+          : `"${entry.description}" ${fmtMoney(entry.amount)}`;
+      change(
+        customerId,
+        { [`entries.${uid()}`]: entry },
+        "created",
+        `${what} in ${c.name}'s ledger`,
+      );
+    },
+    editEntry(
+      customerId: string,
+      entryId: string,
+      patch: { description?: string; amount?: number },
+    ) {
+      const c = find(customerId);
+      const e = c?.entries.find((x) => x.id === entryId);
+      if (!c || !e) return;
+      const update: Record<string, string | number> = {};
+      const changes: string[] = [];
+      if (patch.description !== undefined && patch.description !== e.description) {
+        update[`entries.${entryId}.description`] = patch.description;
+        changes.push(`description "${e.description}" → "${patch.description}"`);
+      }
+      if (patch.amount !== undefined && patch.amount !== e.amount) {
+        update[`entries.${entryId}.amount`] = patch.amount;
+        changes.push(`amount ${fmtMoney(e.amount)} → ${fmtMoney(patch.amount)}`);
+      }
+      if (changes.length)
+        change(customerId, update, "edited", `${c.name}'s ledger: ${changes.join(", ")}`);
+    },
+    removeEntry(customerId: string, entryId: string) {
+      const c = find(customerId);
+      const e = c?.entries.find((x) => x.id === entryId);
+      if (!c || !e) return;
+      change(
+        customerId,
+        { [`entries.${entryId}`]: deleteField() },
+        "deleted",
+        `"${e.description}" ${fmtMoney(e.amount)} from ${c.name}'s ledger`,
+      );
+    },
+    markPaid(customerId: string, month: string) {
+      const c = find(customerId);
+      if (!c) return;
+      change(
+        customerId,
+        { paidMonths: arrayUnion(month) },
+        "edited",
+        `Marked ${month} as paid for ${c.name}`,
+      );
+    },
+    setSettings(patch: Partial<Settings>) {
+      if (patch.theme) setTheme(patch.theme);
+      if (patch.whatsapp !== undefined)
+        setShopWhatsapp(shopId, patch.whatsapp).catch(() =>
+          toast.error("The WhatsApp number was not saved."),
+        );
+    },
+  };
 }
 
 export type Store = ReturnType<typeof useAppStore>;

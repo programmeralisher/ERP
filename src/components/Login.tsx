@@ -1,60 +1,62 @@
 import * as React from "react";
+import { AuthCard } from "@/components/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AuthError, signIn } from "@/lib/auth";
-import { Building2 } from "lucide-react";
+import { errorMessage, resetPassword, signIn } from "@/lib/auth";
 
-export function Login({
-  onSuccess,
-  onSwitch,
-  onBack,
-}: {
-  onSuccess: () => void;
-  onSwitch: () => void;
-  onBack: () => void;
-}) {
+export function Login({ onSwitch, onBack }: { onSwitch: () => void; onBack: () => void }) {
   const [email, setEmail] = React.useState("");
   const [pwd, setPwd] = React.useState("");
+  const [forgot, setForgot] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [notice, setNotice] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      await signIn(email, pwd);
-      onSuccess();
+      if (forgot) {
+        await resetPassword(email);
+        // Same message either way, so this cannot be used to discover accounts.
+        setNotice("If that email has an account, a reset link is on its way. Check spam too.");
+      } else {
+        await signIn(email, pwd);
+      }
     } catch (err) {
-      setError(err instanceof AuthError ? err.message : "Could not sign in. Try again.");
+      setError(errorMessage(err, forgot ? "Could not send the link." : "Could not sign in."));
     } finally {
       setBusy(false);
     }
   };
 
+  const toggle = () => {
+    setForgot((f) => !f);
+    setError("");
+    setNotice("");
+  };
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-secondary to-background px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-xl">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground">
-          <Building2 className="h-7 w-7" />
-        </div>
-        <h1 className="mt-6 text-center text-2xl font-black text-foreground">Log in</h1>
-        <p className="mt-2 text-center text-sm text-muted-foreground">
-          Welcome back to ERP for Commercials
-        </p>
-        <form onSubmit={submit} className="mt-6 space-y-3">
-          <Input
-            type="email"
-            autoFocus
-            autoComplete="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setError("");
-            }}
-            placeholder="Email"
-            className="h-12 text-base"
-          />
+    <AuthCard
+      title={forgot ? "Reset password" : "Log in"}
+      subtitle={forgot ? "We will email you a reset link" : "Welcome back to ERP for Commercials"}
+    >
+      <form onSubmit={submit} className="mt-6 space-y-3">
+        <Input
+          type="email"
+          autoFocus
+          autoComplete="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setError("");
+          }}
+          placeholder="Email"
+          className="h-12 text-base"
+        />
+        {!forgot && (
           <Input
             type="password"
             autoComplete="current-password"
@@ -66,24 +68,31 @@ export function Login({
             placeholder="Password"
             className="h-12 text-base"
           />
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={busy} className="h-12 w-full text-base font-semibold">
-            {busy ? "Signing in…" : "Log in"}
-          </Button>
-        </form>
-        <p className="mt-5 text-center text-sm text-muted-foreground">
-          No account?{" "}
-          <button className="font-semibold text-primary underline" onClick={onSwitch}>
-            Sign up
-          </button>
-        </p>
-        <button
-          className="mt-3 block w-full text-center text-xs text-muted-foreground underline"
-          onClick={onBack}
-        >
-          Back
+        )}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {notice && <p className="text-sm text-success">{notice}</p>}
+        <Button type="submit" disabled={busy} className="h-12 w-full text-base font-semibold">
+          {busy ? "Please wait…" : forgot ? "Send reset link" : "Log in"}
+        </Button>
+      </form>
+      <button
+        className="mt-3 block w-full text-center text-sm font-semibold text-primary underline"
+        onClick={toggle}
+      >
+        {forgot ? "Back to log in" : "Forgot password?"}
+      </button>
+      <p className="mt-5 text-center text-sm text-muted-foreground">
+        No account?{" "}
+        <button className="font-semibold text-primary underline" onClick={onSwitch}>
+          Sign up
         </button>
-      </div>
-    </main>
+      </p>
+      <button
+        className="mt-3 block w-full text-center text-xs text-muted-foreground underline"
+        onClick={onBack}
+      >
+        Back
+      </button>
+    </AuthCard>
   );
 }
