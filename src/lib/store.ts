@@ -36,7 +36,9 @@ export interface AppData {
   settings: Settings;
 }
 
-const KEY = "zeeshan-medical-khatta-v1";
+/** Single ledger shared by every account, used before ledgers were saved per account. */
+const LEGACY_KEY = "zeeshan-medical-khatta-v1";
+const keyFor = (userId: string) => `erp-khata-v1:${userId}`;
 
 const defaultData: AppData = {
   customers: [],
@@ -76,10 +78,18 @@ export const lastPaymentOf = (c: Customer) =>
     .filter((e) => e.type === "payment")
     .sort((a, b) => +new Date(b.date) - +new Date(a.date))[0];
 
-function load(): AppData {
-  if (typeof window === "undefined") return defaultData;
+/** The first account to sign in takes over the old shared ledger. */
+function claimLegacyLedger(userId: string) {
+  const legacy = window.localStorage.getItem(LEGACY_KEY);
+  if (legacy === null || window.localStorage.getItem(keyFor(userId)) !== null) return;
+  window.localStorage.setItem(keyFor(userId), legacy);
+  window.localStorage.removeItem(LEGACY_KEY);
+}
+
+function load(userId: string): AppData {
   try {
-    const raw = window.localStorage.getItem(KEY);
+    claimLegacyLedger(userId);
+    const raw = window.localStorage.getItem(keyFor(userId));
     if (!raw) return defaultData;
     const parsed = JSON.parse(raw) as AppData;
     return { ...defaultData, ...parsed, settings: { ...defaultData.settings, ...parsed.settings } };
@@ -88,27 +98,37 @@ function load(): AppData {
   }
 }
 
-export function useAppStore() {
-  const [data, setData] = React.useState<AppData>(defaultData);
-  const [ready, setReady] = React.useState(false);
+const signedOut: { owner: string | null; data: AppData } = { owner: null, data: defaultData };
+
+export function useAppStore(userId: string | null) {
+  // The data and the account it belongs to change together, so one account's
+  // ledger can never be written under another's key.
+  const [state, setState] = React.useState(signedOut);
+  const ready = userId !== null && state.owner === userId;
+  const data = ready ? state.data : defaultData;
 
   React.useEffect(() => {
-    setData(load());
-    setReady(true);
-  }, []);
+    setState(userId ? { owner: userId, data: load(userId) } : signedOut);
+  }, [userId]);
 
   React.useEffect(() => {
-    if (!ready) return;
-    window.localStorage.setItem(KEY, JSON.stringify(data));
-    document.documentElement.classList.toggle("dark", data.settings.theme === "dark");
-  }, [data, ready]);
+    if (state.owner) window.localStorage.setItem(keyFor(state.owner), JSON.stringify(state.data));
+    document.documentElement.classList.toggle("dark", state.data.settings.theme === "dark");
+  }, [state]);
 
-  const log = React.useCallback((text: string) => {
-    setData((d) => ({
-      ...d,
-      history: [{ id: uid(), at: new Date().toISOString(), text }, ...d.history].slice(0, 500),
-    }));
+  const setData = React.useCallback((update: (d: AppData) => AppData) => {
+    setState((s) => (s.owner ? { owner: s.owner, data: update(s.data) } : s));
   }, []);
+
+  const log = React.useCallback(
+    (text: string) => {
+      setData((d) => ({
+        ...d,
+        history: [{ id: uid(), at: new Date().toISOString(), text }, ...d.history].slice(0, 500),
+      }));
+    },
+    [setData],
+  );
 
   const updateCustomer = React.useCallback(
     (id: string, fn: (c: Customer) => Customer) => {
@@ -119,7 +139,7 @@ export function useAppStore() {
         ),
       }));
     },
-    [],
+    [setData],
   );
 
   const api = React.useMemo(
@@ -198,7 +218,7 @@ export function useAppStore() {
       },
       log,
     }),
-    [log, updateCustomer],
+    [log, setData, updateCustomer],
   );
 
   return { data, ready, ...api };

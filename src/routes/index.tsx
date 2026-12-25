@@ -42,10 +42,10 @@ export const Route = createFileRoute("/")({
 type Tab = "dashboard" | "credits" | "reports" | "messages" | "settings";
 
 function Index() {
-  const store = useAppStore();
   const [authed, setAuthed] = React.useState(false);
   const [authReady, setAuthReady] = React.useState(false);
   const [user, setUser] = React.useState<AuthUser | null>(null);
+  const store = useAppStore(user?.uid ?? null);
   const [section, setSection] = React.useState<Section | null>(null);
   const [view, setView] = React.useState<"landing" | "login" | "signup">("landing");
   const [tab, setTab] = React.useState<Tab>("dashboard");
@@ -84,12 +84,15 @@ function Index() {
     return <LandingScreen onLogin={() => setView("login")} onSignup={() => setView("signup")} />;
   }
 
+  if (!store.ready) return null;
+
   const handleSignOut = async () => {
     await signOut();
     setAuthed(false);
     setView("landing");
     setSection(null);
     setTab("dashboard");
+    setLedgerId(null);
   };
 
   const businessName = user?.name || "ERP";

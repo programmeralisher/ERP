@@ -42,15 +42,9 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
         <Button
           variant="outline"
           className="h-11 w-full justify-start"
-          onClick={() =>
-            store.setSettings({ theme: settings.theme === "dark" ? "light" : "dark" })
-          }
+          onClick={() => store.setSettings({ theme: settings.theme === "dark" ? "light" : "dark" })}
         >
-          {settings.theme === "dark" ? (
-            <Sun className="h-4 w-4" />
-          ) : (
-            <Moon className="h-4 w-4" />
-          )}
+          {settings.theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           Switch to {settings.theme === "dark" ? "light" : "dark"} theme
         </Button>
       </Section>

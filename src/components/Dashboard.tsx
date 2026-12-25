@@ -1,13 +1,5 @@
 import * as React from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { balanceOf, fmtMoney, type AppData } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 
@@ -112,7 +104,12 @@ export function Dashboard({ data }: { data: AppData }) {
                 }}
                 formatter={(v: number) => fmtMoney(v)}
               />
-              <Bar dataKey="credit" fill="var(--color-chart-2)" radius={[4, 4, 0, 0]} name="Credit" />
+              <Bar
+                dataKey="credit"
+                fill="var(--color-chart-2)"
+                radius={[4, 4, 0, 0]}
+                name="Credit"
+              />
               <Bar
                 dataKey="recovery"
                 fill="var(--color-chart-1)"
@@ -127,15 +124,7 @@ export function Dashboard({ data }: { data: AppData }) {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: string;
-  accent?: boolean;
-}) {
+function StatCard({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div
       className={

@@ -17,8 +17,15 @@ export function MessagesScreen({ store }: { store: Store }) {
   const [custom, setCustom] = React.useState("");
   const [manualNumber, setManualNumber] = React.useState("");
 
-  const unpaid = store.data.customers.filter((c) => !c.paidMonths.includes(mk));
-  const paid = store.data.customers.filter((c) => c.paidMonths.includes(mk));
+  const statusOf = (c: Customer) =>
+    c.paidMonths.includes(mk) ? "paid" : balanceOf(c) > 0 ? "unpaid" : "nothing due";
+  const unpaid = store.data.customers.filter((c) => c.contact && statusOf(c) === "unpaid");
+  const paid = store.data.customers.filter((c) => c.contact && statusOf(c) === "paid");
+
+  // Browsers block several windows opened from one click, so bulk sending
+  // steps through the recipients one click at a time.
+  const [queue, setQueue] = React.useState<{ ids: string[]; index: number } | null>(null);
+  const next = queue ? store.data.customers.find((c) => c.id === queue.ids[queue.index]) : null;
 
   const unpaidMsg = (c: Customer) =>
     custom.trim()
@@ -33,15 +40,15 @@ export function MessagesScreen({ store }: { store: Store }) {
   const send = (num: string, text: string, who: string) => {
     if (!num) return;
     window.open(waLink(num, text), "_blank");
-    store.log(`Sent WhatsApp message to ${who}`);
+    store.log(`Opened WhatsApp message to ${who}`);
   };
 
-  const sendAll = (list: Customer[], msg: (c: Customer) => string) => {
-    list.forEach((c, i) => {
-      if (!c.contact) return;
-      setTimeout(() => send(c.contact, msg(c), c.name), i * 400);
-    });
-  };
+  const sendTo = (c: Customer) =>
+    send(c.contact, statusOf(c) === "paid" ? paidMsg(c) : unpaidMsg(c), c.name);
+
+  const startQueue = (list: Customer[]) => setQueue({ ids: list.map((c) => c.id), index: 0 });
+  const advanceQueue = () =>
+    setQueue((q) => (q && q.index + 1 < q.ids.length ? { ...q, index: q.index + 1 } : null));
 
   return (
     <div className="space-y-5">
@@ -74,7 +81,7 @@ export function MessagesScreen({ store }: { store: Store }) {
         <Button
           variant="success"
           className="h-12"
-          onClick={() => sendAll(unpaid, unpaidMsg)}
+          onClick={() => startQueue(unpaid)}
           disabled={unpaid.length === 0}
         >
           <MessageCircle className="h-4 w-4" /> Message all unpaid ({unpaid.length})
@@ -82,16 +89,41 @@ export function MessagesScreen({ store }: { store: Store }) {
         <Button
           variant="outline"
           className="h-12"
-          onClick={() => sendAll(paid, paidMsg)}
+          onClick={() => startQueue(paid)}
           disabled={paid.length === 0}
         >
           <MessageCircle className="h-4 w-4" /> Message all paid ({paid.length})
         </Button>
       </div>
 
+      {queue && next && (
+        <div className="space-y-3 rounded-2xl border border-primary/30 bg-card p-4">
+          <p className="text-sm text-foreground">
+            Message {queue.index + 1} of {queue.ids.length}: <strong>{next.name}</strong>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="success"
+              onClick={() => {
+                sendTo(next);
+                advanceQueue();
+              }}
+            >
+              <Send className="h-4 w-4" /> Open WhatsApp
+            </Button>
+            <Button variant="outline" onClick={advanceQueue}>
+              Skip
+            </Button>
+            <Button variant="ghost" onClick={() => setQueue(null)}>
+              Stop
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="space-y-2">
         {store.data.customers.map((c) => {
-          const isPaid = c.paidMonths.includes(mk);
+          const status = statusOf(c);
           return (
             <div
               key={c.id}
@@ -101,17 +133,17 @@ export function MessagesScreen({ store }: { store: Store }) {
                 <p className="truncate font-semibold text-foreground">{c.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
                   {c.contact || "no contact"} ·{" "}
-                  <span className={isPaid ? "text-success" : "text-destructive"}>
-                    {isPaid ? "paid" : "unpaid"}
+                  <span className={status === "unpaid" ? "text-destructive" : "text-success"}>
+                    {status}
                   </span>
                 </p>
               </div>
               <Button
                 size="sm"
-                variant={isPaid ? "outline" : "success"}
+                variant={status === "unpaid" ? "success" : "outline"}
                 className="shrink-0"
-                disabled={!c.contact}
-                onClick={() => send(c.contact, isPaid ? paidMsg(c) : unpaidMsg(c), c.name)}
+                disabled={!c.contact || (status === "nothing due" && !custom.trim())}
+                onClick={() => sendTo(c)}
               >
                 <Send className="h-4 w-4" /> WhatsApp
               </Button>

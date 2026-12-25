@@ -66,7 +66,12 @@ export function ReportsScreen({ store }: { store: Store }) {
                   Paid for {monthName}
                 </span>
               ) : (
-                <Button variant="success" size="sm" className="shrink-0" onClick={() => setConfirm(c)}>
+                <Button
+                  variant="success"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setConfirm(c)}
+                >
                   Mark as paid
                 </Button>
               )}

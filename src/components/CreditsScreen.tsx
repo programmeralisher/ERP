@@ -12,13 +12,7 @@ import {
 import { balanceOf, fmtDateTime, fmtMoney, type Customer, type Store } from "@/lib/store";
 import { Plus, Search, UserRound } from "lucide-react";
 
-export function CreditsScreen({
-  store,
-  onOpen,
-}: {
-  store: Store;
-  onOpen: (c: Customer) => void;
-}) {
+export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Customer) => void }) {
   const [q, setQ] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");

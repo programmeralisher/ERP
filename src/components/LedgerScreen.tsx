@@ -142,9 +142,7 @@ export function LedgerScreen({
                   <input
                     className="w-full rounded bg-transparent px-1 py-1 outline-none focus:bg-accent"
                     value={e.description}
-                    onChange={(ev) =>
-                      store.editEntry(c.id, e.id, { description: ev.target.value })
-                    }
+                    onChange={(ev) => store.editEntry(c.id, e.id, { description: ev.target.value })}
                   />
                 </td>
                 <td className="px-3 py-1.5 text-right">
@@ -159,9 +157,7 @@ export function LedgerScreen({
                       store.editEntry(c.id, e.id, { amount: Number(ev.target.value) || 0 })
                     }
                   />
-                  {e.type === "payment" && (
-                    <span className="ml-1 text-xs text-success">paid</span>
-                  )}
+                  {e.type === "payment" && <span className="ml-1 text-xs text-success">paid</span>}
                 </td>
                 <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">
                   {fmtDate(e.date)}
