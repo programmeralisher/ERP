@@ -1,51 +1,44 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { reauthenticate } from "@/lib/auth";
-import { balanceOf, fmtMoney, type Store } from "@/lib/store";
+import { CreditOwners } from "@/components/CreditOwners";
+import { type Store } from "@/lib/store";
 import { downloadBackupPdf } from "@/lib/pdf";
-import { Download, LogOut, Moon, Sun, Trash2 } from "lucide-react";
+import { THEMES } from "@/lib/themes";
+import { Check, Download, LogOut } from "lucide-react";
 
 export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: () => void }) {
   const { settings } = store.data;
   const [wa, setWa] = React.useState(settings.whatsapp);
-  const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const [pendingId, setPendingId] = React.useState<string | null>(null);
-  const [pwd, setPwd] = React.useState("");
-  const [err, setErr] = React.useState("");
-
   React.useEffect(() => setWa(settings.whatsapp), [settings.whatsapp]);
-
-  const confirmDelete = async () => {
-    if (!(await reauthenticate(pwd))) {
-      setErr("Wrong password");
-      return;
-    }
-    if (pendingId) store.deleteCustomer(pendingId);
-    setPendingId(null);
-    setPwd("");
-    setErr("");
-    setDeleteOpen(false);
-  };
 
   return (
     <div className="space-y-4">
       <Section title="Appearance">
-        <Button
-          variant="outline"
-          className="h-11 w-full justify-start"
-          onClick={() => store.setSettings({ theme: settings.theme === "dark" ? "light" : "dark" })}
-        >
-          {settings.theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          Switch to {settings.theme === "dark" ? "light" : "dark"} theme
-        </Button>
+        <p className="mb-2 text-sm text-muted-foreground">Choose theme</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {THEMES.map((t) => (
+            <Button
+              key={t.id}
+              variant="outline"
+              aria-pressed={settings.theme === t.id}
+              className={
+                "h-12 justify-start gap-3 " +
+                (settings.theme === t.id ? "border-primary ring-2 ring-primary" : "")
+              }
+              onClick={() => store.setSettings({ theme: t.id })}
+            >
+              <span
+                className="h-6 w-6 shrink-0 rounded-full border border-border"
+                style={{
+                  background: `linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)`,
+                }}
+              />
+              {t.label}
+              {settings.theme === t.id && <Check className="ml-auto h-4 w-4 text-primary" />}
+            </Button>
+          ))}
+        </div>
       </Section>
 
       <Section title="WhatsApp number">
@@ -66,14 +59,8 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
         </div>
       </Section>
 
-      <Section title="Delete a credit">
-        <Button
-          variant="outline"
-          className="h-11 w-full justify-start"
-          onClick={() => setDeleteOpen(true)}
-        >
-          <Trash2 className="h-4 w-4" /> Choose a ledger to delete
-        </Button>
+      <Section title="Manage credit owners">
+        <CreditOwners store={store} />
       </Section>
 
       <Section title="Data">
@@ -89,54 +76,6 @@ export function SettingsScreen({ store, onSignOut }: { store: Store; onSignOut: 
       <Button variant="destructive" className="h-11 w-full" onClick={onSignOut}>
         <LogOut className="h-4 w-4" /> Sign out
       </Button>
-
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete a credit ledger</DialogTitle>
-          </DialogHeader>
-          <div className="max-h-60 space-y-2 overflow-auto">
-            {store.data.customers.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setPendingId(c.id)}
-                className={
-                  "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border p-3 text-left " +
-                  (pendingId === c.id ? "border-destructive bg-destructive/10" : "border-border")
-                }
-              >
-                <span className="truncate font-medium text-foreground">{c.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {fmtMoney(balanceOf(c))}
-                </span>
-              </button>
-            ))}
-            {store.data.customers.length === 0 && (
-              <p className="text-sm text-muted-foreground">No ledgers.</p>
-            )}
-          </div>
-          <Input
-            type="password"
-            placeholder="Enter password to delete"
-            value={pwd}
-            onChange={(e) => {
-              setPwd(e.target.value);
-              setErr("");
-            }}
-          />
-          {err && <p className="text-sm text-destructive">{err}</p>}
-          <DialogFooter>
-            <Button
-              variant="destructive"
-              className="w-full"
-              disabled={!pendingId}
-              onClick={confirmDelete}
-            >
-              Delete permanently
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

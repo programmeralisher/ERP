@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { addAudit, commit, type Action, type Actor } from "./audit";
 import { db } from "./firebase";
 import { setShopWhatsapp, type Shop } from "./shop";
+import { applyTheme, toThemeId, type ThemeId } from "./themes";
 
 export type EntryType = "item" | "payment";
 
@@ -34,7 +35,7 @@ export interface Customer {
 }
 
 export interface Settings {
-  theme: "light" | "dark";
+  theme: ThemeId;
   whatsapp: string;
 }
 
@@ -101,8 +102,8 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
   const themeKey = `erp-theme:${userId}`;
   const [customers, setCustomers] = React.useState<Customer[]>([]);
   const [ready, setReady] = React.useState(false);
-  const [theme, setTheme] = React.useState<Settings["theme"]>(() =>
-    window.localStorage.getItem(themeKey) === "dark" ? "dark" : "light",
+  const [theme, setTheme] = React.useState<ThemeId>(() =>
+    toThemeId(window.localStorage.getItem(themeKey)),
   );
 
   React.useEffect(() => {
@@ -130,8 +131,8 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
   // The theme is a preference of this device, not of the shop.
   React.useEffect(() => {
     window.localStorage.setItem(themeKey, theme);
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    return () => document.documentElement.classList.remove("dark");
+    applyTheme(theme);
+    return () => applyTheme("light");
   }, [theme, themeKey]);
 
   const whatsapp = shop?.whatsapp ?? "";
@@ -172,6 +173,14 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
       });
       addAudit(batch, who, "Credit", "created", `New ledger for ${name}`);
       commit(batch);
+    },
+    editCustomer(id: string, name: string, contact: string) {
+      const c = find(id);
+      if (!c) return;
+      const changes: string[] = [];
+      if (name !== c.name) changes.push(`name "${c.name}" → "${name}"`);
+      if (contact !== c.contact) changes.push(`contact "${c.contact}" → "${contact}" for ${name}`);
+      if (changes.length) change(id, { name, contact }, "edited", changes.join(", "));
     },
     deleteCustomer(id: string) {
       const c = find(id);

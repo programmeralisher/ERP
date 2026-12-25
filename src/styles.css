@@ -138,6 +138,68 @@
   --sidebar-ring: oklch(0.72 0.12 180);
 }
 
+[data-theme="mono"] {
+  --background: oklch(0.985 0.000 0);
+  --foreground: oklch(0.2 0.000 0);
+  --card-foreground: oklch(0.2 0.000 0);
+  --popover-foreground: oklch(0.2 0.000 0);
+  --primary: oklch(0.18 0.000 0);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.000 0);
+  --secondary-foreground: oklch(0.3 0.000 0);
+  --muted: oklch(0.955 0.000 0);
+  --muted-foreground: oklch(0.5 0.000 0);
+  --accent: oklch(0.935 0.000 0);
+  --accent-foreground: oklch(0.28 0.000 0);
+  --border: oklch(0.9 0.000 0);
+  --input: oklch(0.9 0.000 0);
+  --ring: oklch(0.18 0.000 0);
+  --chart-1: oklch(0.72 0.000 0);
+  --chart-2: oklch(0.18 0.000 0);
+  --success: oklch(0.35 0 0);
+  --chart-1: oklch(0.68 0 0);
+}
+
+[data-theme="purple"] {
+  --background: oklch(0.985 0.007 295);
+  --foreground: oklch(0.2 0.026 295);
+  --card-foreground: oklch(0.2 0.026 295);
+  --popover-foreground: oklch(0.2 0.026 295);
+  --primary: oklch(0.52 0.220 295);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.031 295);
+  --secondary-foreground: oklch(0.3 0.088 295);
+  --muted: oklch(0.955 0.013 295);
+  --muted-foreground: oklch(0.5 0.033 295);
+  --accent: oklch(0.935 0.040 295);
+  --accent-foreground: oklch(0.28 0.088 295);
+  --border: oklch(0.9 0.022 295);
+  --input: oklch(0.9 0.022 295);
+  --ring: oklch(0.52 0.220 295);
+  --chart-1: oklch(0.72 0.132 295);
+  --chart-2: oklch(0.52 0.220 295);
+}
+
+[data-theme="blue"] {
+  --background: oklch(0.985 0.006 262);
+  --foreground: oklch(0.2 0.024 262);
+  --card-foreground: oklch(0.2 0.024 262);
+  --popover-foreground: oklch(0.2 0.024 262);
+  --primary: oklch(0.52 0.200 262);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.028 262);
+  --secondary-foreground: oklch(0.3 0.080 262);
+  --muted: oklch(0.955 0.012 262);
+  --muted-foreground: oklch(0.5 0.030 262);
+  --accent: oklch(0.935 0.036 262);
+  --accent-foreground: oklch(0.28 0.080 262);
+  --border: oklch(0.9 0.020 262);
+  --input: oklch(0.9 0.020 262);
+  --ring: oklch(0.52 0.200 262);
+  --chart-1: oklch(0.72 0.120 262);
+  --chart-2: oklch(0.52 0.200 262);
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

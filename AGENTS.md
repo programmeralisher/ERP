@@ -8,3 +8,39 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Notes for a new session
+
+**Stack:** React 19 + TanStack Start built as a static app, Firebase Auth and
+Firestore, Firebase Hosting. Project `b2b-erp-d0096`, live at
+https://b2b-erp-d0096.web.app. The owner does not use Lovable (the block above
+came with the project; still do not rewrite pushed history).
+
+**Where things are**
+
+- Login, shops, approvals: `src/lib/{auth,shop}.ts`, `src/components/ShopApp.tsx`
+- Credit data: `src/lib/store.ts`; POS: `src/lib/pos-store.ts`; audit: `src/lib/audit.ts`
+- Offline and sync: `src/lib/sync.ts`, `public/sw.js`, `scripts/build-sw.mjs`
+- Themes: `src/lib/themes.ts` plus the `[data-theme]` blocks in `src/styles.css`
+- Access rules: `firestore.rules`. Schema and setup: `FIREBASE_SETUP.md`
+
+**Publish a change** (pushing to GitHub does not publish)
+
+```
+npm run build
+npx firebase-tools@13 deploy --only "hosting,firestore:rules"
+```
+
+Deploy, commit and push only when the owner asks. Check `git status` to see what
+is still uncommitted. Never deploy a build made with `VITE_FIREBASE_EMULATORS`.
+
+**Rules for patches:** devices keep running the old version until the app is
+closed and reopened, so keep Firestore data and rules compatible with it.
+
+**Open items**
+
+- Credit records all load at once. With 300,000 entries the dashboard totals took
+  about 13 s from the device cache. Faster needs running totals and paging.
+- A closed website cannot sync; that needs a native app.
+- POS has inventory only; no sales or billing.
+- Not yet tested on real phones, or real email delivery.
