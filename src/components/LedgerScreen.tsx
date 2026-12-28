@@ -15,7 +15,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { balanceOf, fmtDate, fmtMoney, type Customer, type Store } from "@/lib/store";
+import {
+  balanceOf,
+  fmtDate,
+  fmtMoney,
+  lastPaidLabel,
+  type Customer,
+  type Entry,
+  type Store,
+} from "@/lib/store";
+import { invalidAmount, parseAmount } from "@/lib/amount";
+import { toast } from "sonner";
 import { downloadLedgerPdf } from "@/lib/pdf";
 import { PERIOD_LABELS, ledgerPeriod, type LedgerPeriod } from "@/lib/periods";
 import { useProgressive } from "@/hooks/use-progressive";
@@ -44,6 +54,8 @@ export function LedgerScreen({
   const [payNote, setPayNote] = React.useState("");
   const [desc, setDesc] = React.useState("");
   const [amount, setAmount] = React.useState("");
+  const [erasing, setErasing] = React.useState<Entry | null>(null);
+  const [payError, setPayError] = React.useState("");
   const [period, setPeriod] = React.useState<LedgerPeriod>("all");
   const [first, setFirst] = React.useState("");
   const [last, setLast] = React.useState("");
@@ -68,8 +80,9 @@ export function LedgerScreen({
   const type = typeOf(c);
 
   const addItem = () => {
-    const amt = Number(amount);
-    if (!desc.trim() || !amt) return;
+    const amt = parseAmount(amount);
+    if (!desc.trim()) return void toast.error("Write the item description.");
+    if (amt === null) return void toast.error(invalidAmount(amount));
     store.addEntry(c.id, {
       type: "item",
       description: desc.trim(),
@@ -81,8 +94,8 @@ export function LedgerScreen({
   };
 
   const recordPayment = () => {
-    const amt = Number(payAmount);
-    if (!amt) return;
+    const amt = parseAmount(payAmount);
+    if (amt === null) return setPayError(invalidAmount(payAmount));
     store.addEntry(c.id, {
       type: "payment",
       description: payNote.trim() || "Payment received",
@@ -107,7 +120,7 @@ export function LedgerScreen({
               <TypeMark type={type} />
             </div>
             <p className="truncate text-xs text-muted-foreground">
-              {c.contact || "No contact"}
+              {c.contact || "No contact"} · {lastPaidLabel(c)}
               {isOverdue(c) && ` · no payment for ${DEFAULTER_MONTHS} months`}
             </p>
           </div>
@@ -170,7 +183,7 @@ export function LedgerScreen({
         />
         <Input
           value={amount}
-          inputMode="numeric"
+          inputMode="decimal"
           onChange={(e) => setAmount(e.target.value)}
           placeholder="Amount"
           className="w-28 sm:w-36"
@@ -216,8 +229,12 @@ export function LedgerScreen({
                       (e.type === "payment" ? "text-success" : "")
                     }
                     value={String(e.amount)}
-                    inputMode="numeric"
-                    onSave={(v) => store.editEntry(c.id, e.id, { amount: Number(v) || 0 })}
+                    inputMode="decimal"
+                    onSave={(v) => {
+                      const next = parseAmount(v);
+                      if (next === null) toast.error(invalidAmount(v));
+                      else store.editEntry(c.id, e.id, { amount: next });
+                    }}
                   />
                   {e.type === "payment" && <span className="ml-1 text-xs text-success">paid</span>}
                 </td>
@@ -226,7 +243,7 @@ export function LedgerScreen({
                 </td>
                 <td className="px-2">
                   <button
-                    onClick={() => store.removeEntry(c.id, e.id)}
+                    onClick={() => setErasing(e)}
                     className="text-muted-foreground hover:text-destructive"
                     aria-label="Erase entry"
                   >
@@ -250,6 +267,21 @@ export function LedgerScreen({
         </Button>
       </div>
 
+      <Dialog open={!!erasing} onOpenChange={(o) => !o && setErasing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Erase this entry?</DialogTitle>
+          </DialogHeader>
+          {erasing && (
+            <EraseForm
+              what={`${erasing.description} · ${fmtMoney(erasing.amount)}`}
+              onErase={(key) => store.removeEntry(c.id, erasing.id, key)}
+              onDone={() => setErasing(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={payOpen} onOpenChange={setPayOpen}>
         <DialogContent>
           <DialogHeader>
@@ -258,18 +290,22 @@ export function LedgerScreen({
           <div className="space-y-3">
             <Input
               autoFocus
-              inputMode="numeric"
+              inputMode="decimal"
               placeholder="Amount received"
               value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
+              onChange={(e) => {
+                setPayAmount(e.target.value);
+                setPayError("");
+              }}
             />
+            {payError && <p className="text-sm text-destructive">{payError}</p>}
             <Input
               placeholder="Note (optional)"
               value={payNote}
               onChange={(e) => setPayNote(e.target.value)}
             />
             <p className="text-sm text-muted-foreground">
-              Current total {fmtMoney(total)} → {fmtMoney(total - (Number(payAmount) || 0))}
+              Current total {fmtMoney(total)} → {fmtMoney(total - (parseAmount(payAmount) ?? 0))}
             </p>
           </div>
           <DialogFooter>
@@ -283,6 +319,50 @@ export function LedgerScreen({
   );
 }
 
+function EraseForm({
+  what,
+  onErase,
+  onDone,
+}: {
+  what: string;
+  onErase: (key: string) => Promise<string>;
+  onDone: () => void;
+}) {
+  const [key, setKey] = React.useState("");
+  const [error, setError] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const problem = await onErase(key);
+        setBusy(false);
+        if (problem) setError(problem);
+        else onDone();
+      }}
+    >
+      <p className="text-sm text-muted-foreground">{what}</p>
+      <Input
+        type="password"
+        autoFocus
+        autoComplete="off"
+        value={key}
+        onChange={(e) => {
+          setKey(e.target.value);
+          setError("");
+        }}
+        placeholder="Shop secret key"
+      />
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Button type="submit" variant="destructive" className="w-full" disabled={!key || busy}>
+        {busy ? "Checking…" : "Erase entry"}
+      </Button>
+    </form>
+  );
+}
+
 function EditableCell({
   value,
   onSave,
@@ -291,7 +371,7 @@ function EditableCell({
   value: string;
   onSave: (value: string) => void;
   className: string;
-  inputMode?: "numeric";
+  inputMode?: "decimal";
 }) {
   // null while not being edited, so changes from other devices show through
   const [draft, setDraft] = React.useState<string | null>(null);

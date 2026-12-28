@@ -2,17 +2,27 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { balanceOf, fmtMoney, monthKey, type Customer, type Store } from "@/lib/store";
+import {
+  balanceOf,
+  fmtMoney,
+  lastPaidLabel,
+  monthKey,
+  type Customer,
+  type Store,
+} from "@/lib/store";
+import { fillTemplate } from "@/lib/message";
+import { normalizePhone } from "@/lib/phone";
+import { toast } from "sonner";
 import { getBrandName } from "@/lib/brand";
 import { useProgressive } from "@/hooks/use-progressive";
 import { MessageCircle, Send } from "lucide-react";
 
 const waLink = (num: string, text: string) => {
-  const clean = num.replace(/\D/g, "").replace(/^0/, "92");
-  return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
+  const clean = normalizePhone(num);
+  return clean ? `https://wa.me/${clean}?text=${encodeURIComponent(text)}` : null;
 };
 
-export function MessagesScreen({ store }: { store: Store }) {
+export function MessagesScreen({ store, template }: { store: Store; template: string }) {
   const mk = monthKey();
   const monthName = new Date().toLocaleString("en-GB", { month: "long" });
   const [custom, setCustom] = React.useState("");
@@ -32,7 +42,12 @@ export function MessagesScreen({ store }: { store: Store }) {
   const unpaidMsg = (c: Customer) =>
     custom.trim()
       ? custom
-      : `Assalam o Alaikum ${c.name}, your medical bill at ${getBrandName()} for ${monthName} is ${fmtMoney(balanceOf(c))}. Kindly clear your payment. Shukriya.`;
+      : fillTemplate(template, {
+          name: c.name,
+          shop: getBrandName(),
+          month: monthName,
+          amount: fmtMoney(balanceOf(c)),
+        });
 
   const paidMsg = (c: Customer) =>
     custom.trim()
@@ -41,7 +56,9 @@ export function MessagesScreen({ store }: { store: Store }) {
 
   const send = (num: string, text: string) => {
     if (!num) return;
-    window.open(waLink(num, text), "_blank");
+    const link = waLink(num, text);
+    if (link) window.open(link, "_blank");
+    else toast.error(`"${num}" is not a valid phone number.`);
   };
 
   const sendTo = (c: Customer) =>
@@ -134,7 +151,8 @@ export function MessagesScreen({ store }: { store: Store }) {
                   {c.contact || "no contact"} ·{" "}
                   <span className={status === "unpaid" ? "text-destructive" : "text-success"}>
                     {status}
-                  </span>
+                  </span>{" "}
+                  · {lastPaidLabel(c)}
                 </p>
               </div>
               <Button

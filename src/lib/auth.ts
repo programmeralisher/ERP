@@ -13,7 +13,9 @@ import {
   updatePassword,
   type User,
 } from "firebase/auth";
-import { auth } from "./firebase";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "./firebase";
+import { normalizePhone } from "./phone";
 
 export interface AuthUser {
   uid: string;
@@ -60,6 +62,24 @@ const toUser = (u: User): AuthUser => ({
   emailVerified: u.emailVerified,
 });
 
+/** Signs a worker up, or back in if the number already has this password. */
+export async function workerAccount(phone: string, password: string) {
+  const email = await phoneEmail(phone);
+  try {
+    return { user: await signUp(email, password), created: true };
+  } catch (err) {
+    if (!(err instanceof FirebaseError && err.code === "auth/email-already-in-use")) throw err;
+    try {
+      const { user } = await signInWithEmailAndPassword(auth, email, password);
+      return { user: toUser(user), created: false };
+    } catch {
+      throw new AuthError(
+        "This number already has an account. Log in with its password, or ask your shop owner to reset it.",
+      );
+    }
+  }
+}
+
 export async function sendVerification() {
   if (auth.currentUser) await sendEmailVerification(auth.currentUser);
 }
@@ -75,7 +95,6 @@ export async function checkVerification(): Promise<AuthUser | null> {
   const user = auth.currentUser;
   if (!user) return null;
   await user.reload();
-  if (user.emailVerified) await refreshToken(user);
   return toUser(user);
 }
 
@@ -87,14 +106,29 @@ const ADMIN_DOMAIN = "@b2b-erp-d0096.web.app";
 export const isAdminEmail = (email: string) => email.endsWith(ADMIN_DOMAIN);
 export const adminUsername = (email: string) => email.replace(ADMIN_DOMAIN, "");
 
-/** The email address behind what was typed as "Email or username". */
-export function loginEmail(login: string) {
+/**
+ * Workers sign in with a phone number. Firebase needs an email address, so the
+ * number stands for one that no mailbox sits behind. The counter after it goes up
+ * when the owner resets a forgotten password, which frees the number to sign up again.
+ */
+const PHONE_DOMAIN = "@phone.b2b-erp-d0096.web.app";
+export const isPhoneEmail = (email: string) => email.endsWith(PHONE_DOMAIN);
+
+export async function phoneEmail(phone: string) {
+  const reset = await getDoc(doc(db, "phoneLogins", phone));
+  return `p${phone}.${Number(reset.data()?.["n"] ?? 0)}${PHONE_DOMAIN}`;
+}
+
+/** The address behind what was typed as email, phone number or admin username. */
+export async function loginEmail(login: string) {
   const name = login.trim();
-  return name.includes("@") ? name : name.toLowerCase() + ADMIN_DOMAIN;
+  if (name.includes("@")) return name;
+  const phone = normalizePhone(name);
+  return phone ? phoneEmail(phone) : name.toLowerCase() + ADMIN_DOMAIN;
 }
 
 export async function signIn(login: string, password: string) {
-  await signInWithEmailAndPassword(auth, loginEmail(login), password);
+  await signInWithEmailAndPassword(auth, await loginEmail(login), password);
 }
 
 export async function changePassword(current: string, next: string) {
@@ -103,6 +137,11 @@ export async function changePassword(current: string, next: string) {
     throw new AuthError("The current password is wrong, or there is no internet connection.");
   await updatePassword(auth.currentUser!, next);
 }
+
+/** Fetches a new login token and restarts nothing else. */
+export const renewToken = async () => {
+  await auth.currentUser?.getIdToken(true);
+};
 
 export const signOut = () => firebaseSignOut(auth);
 

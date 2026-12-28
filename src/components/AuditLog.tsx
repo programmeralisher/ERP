@@ -20,7 +20,15 @@ function rangeOf(period: Period, value: string): [number | null, number | null] 
   return [start.getTime(), end.getTime()];
 }
 
-export function AuditLog({ shopId, members }: { shopId: string; members: Member[] }) {
+export function AuditLog({
+  shopId,
+  userId: viewer,
+  members,
+}: {
+  shopId: string;
+  userId: string;
+  members: Member[];
+}) {
   const now = new Date();
   const today = {
     day: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
@@ -33,7 +41,7 @@ export function AuditLog({ shopId, members }: { shopId: string; members: Member[
   const [userId, setUserId] = React.useState("");
   const [section, setSection] = React.useState("");
   const [from, to] = rangeOf(period, value);
-  const { entries, error } = useAuditLog(shopId, from, to);
+  const { entries, error } = useAuditLog(shopId, viewer, from, to);
   const shown = entries.filter(
     (e) => (!userId || e.userId === userId) && (!section || e.section === section),
   );

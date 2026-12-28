@@ -4,10 +4,137 @@
       "collectionGroup": "signIns",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "uid", "order": "ASCENDING" },
-        { "fieldPath": "at", "order": "DESCENDING" }
+        {
+          "fieldPath": "uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "at",
+          "order": "DESCENDING"
+        }
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "entries",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "removed",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "deletedKeys",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "paidMonths",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "name",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "customers",
+      "fieldPath": "contact",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "deletedCustomers",
+      "fieldPath": "entries",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "deletedCustomers",
+      "fieldPath": "paidMonths",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "deletedCustomers",
+      "fieldPath": "name",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "deletedCustomers",
+      "fieldPath": "contact",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "name",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "regNo",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "expiry",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "category",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "price",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auditLogs",
+      "fieldPath": "userId",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auditLogs",
+      "fieldPath": "userName",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auditLogs",
+      "fieldPath": "section",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auditLogs",
+      "fieldPath": "action",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "auditLogs",
+      "fieldPath": "details",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "signIns",
+      "fieldPath": "email",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "signIns",
+      "fieldPath": "kind",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "signIns",
+      "fieldPath": "country",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "signIns",
+      "fieldPath": "location",
+      "indexes": []
+    }
+  ]
 }

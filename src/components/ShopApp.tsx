@@ -15,7 +15,9 @@ import { Button } from "@/components/ui/button";
 import { useStored } from "@/hooks/use-stored";
 import { setBrandName } from "@/lib/brand";
 import { useActivity } from "@/lib/activity";
-import { useShop, type Member, type Shop } from "@/lib/shop";
+import { publishShopContact, useShop, type Member, type Shop } from "@/lib/shop";
+import { NoticeBell, NotificationsScreen } from "@/components/Notifications";
+import { useNotices } from "@/lib/notifications";
 import { useAppStore } from "@/lib/store";
 import { ArrowLeft, BarChart3, House, MessageCircle, Settings, Wallet } from "lucide-react";
 
@@ -60,6 +62,12 @@ function OpenShop({
   const [tab, setTab] = useStored<Tab>(`${at}:tab`, "dashboard");
   const [ledgerId, setLedgerId] = useStored<string>(`${at}:ledger`, "");
   const isOwner = member.role === "owner";
+  const notices = useNotices(store.data, member.uid, isOwner);
+  const bell = <NoticeBell notices={notices} onOpen={() => setSection("notifications")} />;
+  // So a blocked worker can be told whom to ask.
+  React.useEffect(() => {
+    if (isOwner) publishShopContact(shop, member.name, member.email);
+  }, [isOwner, shop, member.name, member.email]);
 
   // The menu and POS do not wait for the credit records.
   const loading = (
@@ -74,6 +82,7 @@ function OpenShop({
         name={shop.name}
         userName={member.name}
         isOwner={isOwner}
+        bell={bell}
         onOpen={setSection}
         onSignOut={onSignOut}
       />
@@ -82,10 +91,13 @@ function OpenShop({
     return (
       <>
         <SyncBadge />
-        <PosScreen actor={actor} onBack={() => setSection("")} />
+        <PosScreen actor={actor} bell={bell} onBack={() => setSection("")} />
       </>
     );
-  if (section === "users") return <ManageUsers actor={actor} onBack={() => setSection("")} />;
+  if (section === "users")
+    return <ManageUsers actor={actor} shop={shop} bell={bell} onBack={() => setSection("")} />;
+  if (section === "notifications")
+    return <NotificationsScreen notices={notices} onBack={() => setSection("")} />;
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "credits", label: "Credits", icon: <Wallet className="h-4 w-4" /> },
@@ -111,10 +123,13 @@ function OpenShop({
               {shop.name}
             </h1>
           </button>
-          <Button variant="outline" size="sm" onClick={() => setSection("")}>
-            <ArrowLeft className="h-4 w-4" />
-            Menu
-          </Button>
+          <div className="flex items-center gap-2">
+            {bell}
+            <Button variant="outline" size="sm" onClick={() => setSection("")}>
+              <ArrowLeft className="h-4 w-4" />
+              Menu
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -150,11 +165,12 @@ function OpenShop({
               ))}
 
             {tab === "reports" && <ReportsScreen store={store} />}
-            {tab === "messages" && <MessagesScreen store={store} />}
+            {tab === "messages" && <MessagesScreen store={store} template={shop.template} />}
             {tab === "settings" && (
               <SettingsScreen
                 store={store}
-                ownerShopId={isOwner ? member.shopId : null}
+                userId={member.uid}
+                owner={isOwner ? shop : null}
                 onSignOut={onSignOut}
               />
             )}

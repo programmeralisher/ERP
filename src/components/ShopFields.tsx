@@ -6,11 +6,16 @@ import type { ShopForm } from "@/lib/shop";
 export function ShopFields({
   value,
   onChange,
+  askPhone,
+  joinOnly,
 }: {
   value: ShopForm;
   onChange: (f: ShopForm) => void;
+  /** Workers signing up give a phone number instead of an email address. */
+  askPhone?: boolean;
+  joinOnly?: boolean;
 }) {
-  const field = (key: "shopName" | "shopId" | "secretKey" | "name") => ({
+  const field = (key: "shopName" | "shopId" | "secretKey" | "name" | "phone") => ({
     value: value[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
       onChange({ ...value, [key]: e.target.value }),
@@ -19,7 +24,7 @@ export function ShopFields({
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+      <div className={joinOnly ? "hidden" : "grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"}>
         {(
           [
             ["create", "Create a shop"],
@@ -37,6 +42,14 @@ export function ShopFields({
         ))}
       </div>
       <Input {...field("name")} autoComplete="name" placeholder="Your name" />
+      {askPhone && value.mode === "join" && (
+        <Input
+          {...field("phone")}
+          type="tel"
+          autoComplete="tel"
+          placeholder="Phone number, e.g. 0300 1234567"
+        />
+      )}
       {value.mode === "create" ? (
         <Input {...field("shopName")} placeholder="Shop name, e.g. Bismillah Shop" />
       ) : (

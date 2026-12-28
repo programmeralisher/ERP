@@ -27,7 +27,7 @@ npm run build
 ```
 
 ```powershell
-npx firebase-tools@13 deploy --only "hosting,firestore:rules"
+npx firebase-tools@13 deploy --only "hosting,firestore"
 ```
 
 ## Admin portal
@@ -69,12 +69,13 @@ publishing the app and rules:
 
 ## Using it
 
-- Every account must click the verification link emailed to it before it can see shop data.
+- Owners must click the verification link emailed to them; the shop is created after that.
   Use a real address: the same inbox receives password resets. Check the spam folder.
-
-- The owner signs up with **Create a shop**, then opens **Manage Users** to find the Shop ID.
-- A worker signs up with **Join as worker**, using their own email, the Shop ID and the secret key,
-  then waits for approval.
+- The owner signs up with **Create a shop**, then opens **Manage Users** to find the Shop ID, which
+  they can change to one of their own.
+- A worker signs up with **Join as worker**, using their phone number, the Shop ID and the secret
+  key, then waits for approval. The number is not checked by SMS; the owner confirms who it is.
+  A forgotten worker password is cleared with **Manage Users → Reset password**.
 - Records saved by the earlier version appear under **Manage Users → Records saved on this device**.
 
 ## Data schema
@@ -87,7 +88,11 @@ publishing the app and rules:
 | `signIns/{id}` | `uid`, `email`, `kind` (signup/login), `at`, `country`, `location` (`lat`, `lng`, `accuracy`, or null if not shared) | The account itself adds; admins read; nobody edits later |
 | `shops/{shopId}` | `name`, `ownerId`, `whatsapp`, `createdAt`, and set by an admin: `plan` (free/subscription), `disabled`, `deletedAt` | Approved members and admins read |
 | `shops/{shopId}/private/secret` | `key` | Owner; admins read |
-| `shops/{shopId}/customers/{id}` | `name`, `contact`, `entries` (map of `type`, `description`, `amount`, `date`), `paidMonths`, `createdAt`, `updatedAt` | Approved members |
+| `shops/{shopId}/customers/{id}` | `name`, `contact`, `entries` (map of `type`, `description`, `amount`, `date`, `by`), `removed`, `paidMonths`, `createdAt`, `updatedAt`, `syncedAt`, `deletedAt`, `deletedKeys` | Approved members add and edit; only the owner deletes or recovers; erasing an entry needs the secret key |
+| `shops/{shopId}/proofs/{uid}` | `key`, `at` | Written when erasing an entry; nobody reads |
+| `shopCodes/{code}` | `shopId` | The Shop ID the owner chose; any signed-in account looks one up |
+| `shopContacts/{shopId}` | `shopName`, `ownerName`, `ownerEmail` | That shop's accounts, including blocked ones; the owner writes |
+| `phoneLogins/{phone}` | `n`, `uid` | Anyone reads one number; the shop owner raises `n` to reset a worker's login |
 | `shops/{shopId}/inventory/{id}` | `name`, `regNo`, `expiry`, `category`, `price`, `addedAt` | Approved members |
 | `shops/{shopId}/auditLogs/{id}` | `userId`, `userName`, `section`, `action`, `details`, `timestamp` | Members add, owner reads, nobody edits or deletes |
 
@@ -98,7 +103,11 @@ publishing the app and rules:
   Cloud Functions (paid plan).
 - The rules cannot limit how often someone guesses a secret key. A correct guess still only creates a
   pending request that the owner must approve. Use more than four characters.
-- A customer ledger is one document, limited to 1 MB (several thousand entries).
+- A customer ledger is one document, limited to 1 MB (about 9,000 entries). Past 6,000 entries the
+  rules only count entries rather than compare them.
+- Anyone with a verified email can still write a lot and use up the free daily quota. App Check
+  would close this.
+- There are no backups.
 
 ## Testing locally without touching real data
 

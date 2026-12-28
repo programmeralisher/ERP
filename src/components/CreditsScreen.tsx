@@ -9,7 +9,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { balanceOf, fmtDateTime, fmtMoney, type Customer, type Store } from "@/lib/store";
+import {
+  balanceOf,
+  fmtDateTime,
+  fmtMoney,
+  lastPaidLabel,
+  type Customer,
+  type Store,
+} from "@/lib/store";
 import { useProgressive } from "@/hooks/use-progressive";
 import { TypeMark } from "@/components/TypeMark";
 import { typeOf } from "@/lib/customer-type";
@@ -105,6 +112,7 @@ export function CreditsScreen({ store, onOpen }: { store: Store; onOpen: (c: Cus
                   <p className="truncate text-xs text-muted-foreground">
                     {c.contact || "No contact"}
                   </p>
+                  <p className="truncate text-xs font-semibold text-success">{lastPaidLabel(c)}</p>
                 </div>
               </div>
               <div className="mt-4 flex items-end justify-between gap-2">

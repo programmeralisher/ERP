@@ -10,7 +10,7 @@ import {
 import {
   balanceOf,
   fmtMoney,
-  lastPaymentOf,
+  lastPaidLabel,
   monthKey,
   type Customer,
   type Store,
@@ -47,7 +47,6 @@ export function ReportsScreen({ store }: { store: Store }) {
       <div className="space-y-2">
         {visible.map((c, i) => {
           const paid = c.paidMonths.includes(mk);
-          const last = lastPaymentOf(c);
           return (
             <div
               key={c.id}
@@ -59,8 +58,7 @@ export function ReportsScreen({ store }: { store: Store }) {
                   <span className="font-black text-destructive">{fmtMoney(balanceOf(c))}</span>
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {last ? `Last paid ${fmtMoney(last.amount)}` : "No payment yet"} ·{" "}
-                  {c.contact || "no contact"}
+                  {lastPaidLabel(c)} · {c.contact || "no contact"}
                 </p>
               </div>
               {paid ? (
@@ -90,6 +88,11 @@ export function ReportsScreen({ store }: { store: Store }) {
             <DialogTitle>
               Are you sure you want to mark payment for {monthName} of {confirm?.name}?
             </DialogTitle>
+            {confirm && balanceOf(confirm) > 0 && (
+              <p className="text-sm text-muted-foreground">
+                This records a payment of {fmtMoney(balanceOf(confirm))}.
+              </p>
+            )}
           </DialogHeader>
           <DialogFooter className="gap-2">
             <Button variant="outline" className="flex-1" onClick={() => setConfirm(null)}>

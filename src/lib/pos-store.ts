@@ -1,8 +1,8 @@
 import * as React from "react";
-import { collection, doc, onSnapshot, writeBatch } from "firebase/firestore";
-import { toast } from "sonner";
+import { doc, serverTimestamp, writeBatch, type QueryDocumentSnapshot } from "firebase/firestore";
 import { addAudit, commit, type Actor } from "./audit";
 import { db } from "./firebase";
+import { useSynced } from "./synced";
 
 export interface InventoryItem {
   id: string;
@@ -33,30 +33,37 @@ export function expiryStatus(iso: string): "expired" | "soon" | "ok" | "none" {
   return "ok";
 }
 
-export function useInventory(actor: Actor) {
-  const [items, setItems] = React.useState<InventoryItem[]>([]);
-  const { shopId } = actor;
+const toItem = (d: QueryDocumentSnapshot): InventoryItem | null => {
+  const data = d.data();
+  if (data["deletedAt"]) return null;
+  return {
+    id: d.id,
+    name: String(data["name"] ?? ""),
+    regNo: String(data["regNo"] ?? ""),
+    expiry: String(data["expiry"] ?? ""),
+    category: String(data["category"] ?? ""),
+    price: typeof data["price"] === "number" ? data["price"] : null,
+    addedAt: String(data["addedAt"] ?? ""),
+  };
+};
 
-  React.useEffect(
-    () =>
-      onSnapshot(
-        collection(db, "shops", shopId, "inventory"),
-        (snap) =>
-          setItems(
-            snap.docs
-              .map((d) => ({ ...(d.data() as Omit<InventoryItem, "id">), id: d.id }))
-              .sort((a, b) => b.addedAt.localeCompare(a.addedAt)),
-          ),
-        () => toast.error("Could not load the inventory."),
-      ),
-    [shopId],
+export function useInventory(actor: Actor) {
+  const { shopId } = actor;
+  const synced = useSynced(`shops/${shopId}/inventory`, actor.uid, toItem, { field: "syncedAt" });
+  const items = React.useMemo(
+    () => [...synced.items].sort((a, b) => b.addedAt.localeCompare(a.addedAt)),
+    [synced.items],
   );
 
   const ref = (id: string) => doc(db, "shops", shopId, "inventory", id);
 
   const addItem = (input: Omit<InventoryItem, "id" | "addedAt">) => {
     const batch = writeBatch(db);
-    batch.set(ref(uid()), { ...input, addedAt: new Date().toISOString() });
+    batch.set(ref(uid()), {
+      ...input,
+      addedAt: new Date().toISOString(),
+      syncedAt: serverTimestamp(),
+    });
     addAudit(batch, actor, "POS", "created", `Inventory item "${input.name}"`);
     commit(batch);
   };
@@ -65,7 +72,11 @@ export function useInventory(actor: Actor) {
     const item = items.find((i) => i.id === id);
     if (!item) return;
     const batch = writeBatch(db);
-    batch.delete(ref(id));
+    // Hidden rather than erased, so other devices hear about it.
+    batch.update(ref(id), {
+      deletedAt: new Date().toISOString(),
+      syncedAt: serverTimestamp(),
+    });
     addAudit(batch, actor, "POS", "deleted", `Inventory item "${item.name}"`);
     commit(batch);
   };

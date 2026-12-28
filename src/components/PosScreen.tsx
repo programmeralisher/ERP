@@ -16,7 +16,15 @@ const nav: { id: PosTab; label: string; icon: React.ReactNode }[] = [
   { id: "alerts", label: "Alerts", icon: <Bell className="h-5 w-5" /> },
 ];
 
-export function PosScreen({ actor, onBack }: { actor: Actor; onBack: () => void }) {
+export function PosScreen({
+  actor,
+  bell,
+  onBack,
+}: {
+  actor: Actor;
+  bell: React.ReactNode;
+  onBack: () => void;
+}) {
   const [tab, setTab] = useStored<PosTab>(`erp-at:${actor.uid}:pos`, "inventory");
   const inv = useInventory(actor);
   const current = nav.find((n) => n.id === tab)!;
@@ -26,10 +34,13 @@ export function PosScreen({ actor, onBack }: { actor: Actor; onBack: () => void 
       <aside className="shrink-0 border-b border-border bg-card md:flex md:w-64 md:flex-col md:border-b-0 md:border-r">
         <div className="flex items-center justify-between gap-2 px-4 py-3 md:py-5">
           <h1 className="text-xl font-black text-foreground">POS</h1>
-          <Button variant="outline" size="sm" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" />
-            Menu
-          </Button>
+          <div className="flex items-center gap-2">
+            {bell}
+            <Button variant="outline" size="sm" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4" />
+              Menu
+            </Button>
+          </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-1 md:flex-col md:overflow-visible md:pb-0">
           {nav.map((n) => (

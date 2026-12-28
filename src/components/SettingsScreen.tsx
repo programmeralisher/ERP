@@ -12,6 +12,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { type Store } from "@/lib/store";
+import { TemplateSetting } from "@/components/TemplateSetting";
+import { LegalText } from "@/components/Consent";
+import type { Shop } from "@/lib/shop";
 import { downloadBackupPdf } from "@/lib/pdf";
 import { LogoPicker } from "@/components/LogoPicker";
 import {
@@ -26,14 +29,17 @@ import { Download, History, LogOut } from "lucide-react";
 
 export function SettingsScreen({
   store,
-  ownerShopId,
+  userId,
+  owner,
   onSignOut,
 }: {
   store: Store;
-  ownerShopId: string | null; // null for workers
+  userId: string;
+  owner: Shop | null; // null for workers
   onSignOut: () => void;
 }) {
   const { settings } = store.data;
+  const ownerShopId = owner?.id ?? null;
   const [wa, setWa] = React.useState(settings.whatsapp);
   React.useEffect(() => setWa(settings.whatsapp), [settings.whatsapp]);
 
@@ -90,13 +96,21 @@ export function SettingsScreen({
         </div>
       </Section>
 
+      {owner && (
+        <Section title="WhatsApp message template">
+          <TemplateSetting shop={owner} />
+        </Section>
+      )}
+
       <Section title="Manage credit owners">
-        <CreditOwners store={store} />
+        <CreditOwners store={store} canDelete={!!owner} />
       </Section>
 
-      <Section title="Recover deleted credits">
-        <DeletedCredits store={store} />
-      </Section>
+      {owner && (
+        <Section title="Recover deleted credits">
+          <DeletedCredits store={store} />
+        </Section>
+      )}
 
       <Section title="Data">
         {ownerShopId && (
@@ -110,7 +124,7 @@ export function SettingsScreen({
               <DialogHeader>
                 <DialogTitle>History</DialogTitle>
               </DialogHeader>
-              <AuditLog shopId={ownerShopId} members={[]} />
+              <AuditLog shopId={ownerShopId} userId={userId} members={[]} />
             </DialogContent>
           </Dialog>
         )}
@@ -122,6 +136,20 @@ export function SettingsScreen({
           <Download className="h-4 w-4" /> Backup all data (PDF)
         </Button>
       </Section>
+
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="ghost" className="h-11 w-full">
+            Privacy policy and terms
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="max-h-[90vh] overflow-auto">
+          <DialogHeader>
+            <DialogTitle>Privacy policy and terms</DialogTitle>
+          </DialogHeader>
+          <LegalText />
+        </DialogContent>
+      </Dialog>
 
       <Button variant="destructive" className="h-11 w-full" onClick={onSignOut}>
         <LogOut className="h-4 w-4" /> Sign out

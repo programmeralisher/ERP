@@ -27,13 +27,18 @@ came with the project; still do not rewrite pushed history).
 - Admin portal: `src/lib/{admin,activity}.ts`, `src/components/admin/`; an admin is an account with
   a document at `admins/{uid}`, created only in the console
 - Sign-in records with location: `src/lib/sign-ins.ts`; needs the index in `firestore.indexes.json`
+- Incremental sync: `src/lib/synced.ts`. Every ledger and inventory write must set `syncedAt`
+  to the server time, and deletions are soft (`deletedAt`), or other devices will not see them.
+  Large or unsearched fields are exempted from indexing in `firestore.indexes.json`
+- Notifications are worked out on the device from the ledgers: `src/lib/notifications.ts`
+- Workers sign in by phone number (`src/lib/auth.ts`); only owners verify an email
 - Access rules: `firestore.rules`. Schema and setup: `FIREBASE_SETUP.md`
 
 **Publish a change** (pushing to GitHub does not publish)
 
 ```
 npm run build
-npx firebase-tools@13 deploy --only "hosting,firestore:rules"
+npx firebase-tools@13 deploy --only "hosting,firestore"
 ```
 
 Deploy, commit and push only when the owner asks. Check `git status` to see what
@@ -44,8 +49,10 @@ closed and reopened, so keep Firestore data and rules compatible with it.
 
 **Open items**
 
-- Credit records all load at once. With 300,000 entries the dashboard totals took
+- Credit records are all held in memory. With 300,000 entries the dashboard totals took
   about 13 s from the device cache. Faster needs running totals and paging.
+- No backups. No App Check, so a verified account could still flood the daily write quota.
+- `OLD_VERSIONS_UNTIL` in `src/lib/synced.ts` can be removed after that date.
 - A closed website cannot sync; that needs a native app.
 - Admin portal: subscription is only a label (no payments or limits). Setting an owner's password
   directly needs Cloud Functions on the paid plan.

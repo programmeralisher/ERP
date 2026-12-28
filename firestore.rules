@@ -15,6 +15,21 @@ service cloud.firestore {
     function profile() {
       return get(profilePath()).data;
     }
+    // Workers who sign in by phone use an address at this domain.
+    function phoneAccount() {
+      return request.auth.token.email.matches('.*@phone[.]b2b-erp-d0096[.]web[.]app');
+    }
+    // The address a phone number signs in with now; see phoneLogins below.
+    function loginFor(phone) {
+      let path = /databases/$(database)/documents/phoneLogins/$(phone);
+      let n = exists(path) ? get(path).data.n : 0;
+      return 'p' + phone + '.' + string(n) + '@phone.b2b-erp-d0096.web.app';
+    }
+    // Owners verify their email. Workers are vouched for by the owner instead.
+    function trusted() {
+      return verified()
+        || (signedIn() && exists(profilePath()) && profile().role == 'worker');
+    }
     // Admins are added by hand in the Firebase console; nothing in the app can.
     function isAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
@@ -28,8 +43,9 @@ service cloud.firestore {
         && shop(shopId).get('deletedAt', null) == null;
     }
     function belongs(shopId) {
-      return verified() && exists(profilePath())
-        && profile().shopId == shopId && profile().status == 'approved';
+      return signedIn() && exists(profilePath())
+        && profile().shopId == shopId && profile().status == 'approved'
+        && (profile().role == 'worker' || verified());
     }
     function isMember(shopId) {
       return belongs(shopId) && isOpen(shopId);
@@ -53,7 +69,7 @@ service cloud.firestore {
     // When each account last opened the app, for the admin portal.
     match /activity/{userId} {
       allow read: if isAdmin();
-      allow create, update: if verified() && request.auth.uid == userId
+      allow create, update: if trusted() && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['lastActiveAt', 'country'])
         && request.resource.data.lastActiveAt == request.time
         && request.resource.data.country is string
@@ -64,17 +80,26 @@ service cloud.firestore {
     // moments later, once, if the person allows it. Nobody can change it after that.
     match /signIns/{id} {
       allow read: if isAdmin();
-      // Signing up is recorded before the email can be verified.
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(
+      // Each account has 20 slots and reuses the oldest, so records cannot pile up.
+      allow create: if trusted() && validSlot() && validRecord();
+      allow update: if trusted() && validSlot() && validRecord()
+        && resource.data.uid == request.auth.uid
+        && request.time > resource.data.at + duration.value(1, 'm');
+      function validSlot() {
+        return id.matches(request.auth.uid + '_(1?[0-9])');
+      }
+      function validRecord() {
+        return request.resource.data.keys().hasOnly(
              ['uid', 'email', 'kind', 'at', 'country', 'location'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.kind in ['signup', 'login']
-        && request.resource.data.at == request.time
-        && request.resource.data.country is string
-        && request.resource.data.country.size() <= 2
-        && request.resource.data.location == null;
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.kind in ['signup', 'login']
+          && request.resource.data.at == request.time
+          && request.resource.data.country is string
+          && request.resource.data.country.size() <= 2
+          && request.resource.data.location == null;
+      }
+      // The location is added moments later, once.
       allow update: if signedIn() && resource.data.uid == request.auth.uid
         && resource.data.location == null
         && request.time < resource.data.at + duration.value(10, 'm')
@@ -103,6 +128,7 @@ service cloud.firestore {
         && request.resource.data.requestedAt == request.time
         && (
           (request.resource.data.role == 'owner'
+            && verified() && !phoneAccount()
             && request.resource.data.status == 'approved'
             && request.resource.data.keys().hasOnly(
                  ['shopId', 'name', 'email', 'role', 'status', 'requestedAt'])
@@ -111,7 +137,15 @@ service cloud.firestore {
           (request.resource.data.role == 'worker'
             && request.resource.data.status == 'pending'
             && request.resource.data.keys().hasOnly(
-                 ['shopId', 'name', 'email', 'role', 'status', 'requestedAt', 'joinKey'])
+                 ['shopId', 'name', 'email', 'phone', 'role', 'status', 'requestedAt', 'joinKey'])
+            // A phone number shown to the owner must be the one signed in with.
+            // Only the number's current login counts, so nobody can claim a number
+            // that already has one and then lock its real user out.
+            && (phoneAccount()
+                  ? ('phone' in request.resource.data
+                      && request.resource.data.phone.matches('[0-9]{10,15}')
+                      && request.auth.token.email == loginFor(request.resource.data.phone))
+                  : !('phone' in request.resource.data))
             && request.resource.data.joinKey == get(
                  /databases/$(database)/documents/shops/$(request.resource.data.shopId)/private/secret
                ).data.key)
@@ -139,10 +173,20 @@ service cloud.firestore {
       allow get: if belongs(shopId) || (verified() && resource.data.ownerId == request.auth.uid)
         || isAdmin();
       allow list: if isAdmin();
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid
+      // A verified account with no shop yet, so one account makes one shop.
+      allow create: if verified() && !phoneAccount()
+        && request.resource.data.ownerId == request.auth.uid
+        && !exists(profilePath())
+        && getAfter(profilePath()).data.shopId == shopId
+        && !exists(/databases/$(database)/documents/shopCodes/$(shopId))
+        && validName(request.resource.data.name)
         && request.resource.data.keys().hasOnly(['name', 'ownerId', 'whatsapp', 'createdAt']);
-      allow update: if changed().hasOnly(['name', 'whatsapp'])
-        && (isOwner(shopId) || (isMember(shopId) && changed().hasOnly(['whatsapp'])));
+      allow update: if changed().hasOnly(['name', 'whatsapp', 'template', 'code'])
+        && (isOwner(shopId) || (isMember(shopId) && changed().hasOnly(['whatsapp'])))
+        && request.resource.data.get('template', '').size() <= 1000
+        && (!changed().hasAny(['code'])
+            || getAfter(/databases/$(database)/documents/shopCodes/$(request.resource.data.code))
+                 .data.shopId == shopId);
       // Only an admin sets the plan, or closes and reopens a shop.
       allow update: if isAdmin()
         && changed().hasOnly(['plan', 'disabled', 'deletedAt'])
@@ -156,8 +200,7 @@ service cloud.firestore {
       // The secret key: never readable by workers.
       match /private/secret {
         allow read: if isOwner(shopId) || isAdmin();
-        // Creating happens during sign-up, before the email can be verified.
-        allow create: if ownsAfter(shopId) && validKey();
+        allow create: if verified() && ownsAfter(shopId) && validKey();
         allow update: if isOwner(shopId) && validKey();
         function validKey() {
           return request.resource.data.keys().hasOnly(['key'])
@@ -166,13 +209,54 @@ service cloud.firestore {
         }
       }
 
+      // Credit ledgers. Workers add and edit; only the owner deletes or recovers.
       match /customers/{id} {
-        allow read, write: if isMember(shopId);
+        allow read: if isMember(shopId);
+        allow create: if isMember(shopId) && stamped()
+          && !request.resource.data.keys().hasAny(['deletedAt', 'deletedKeys', 'removed']);
+        allow update: if isMember(shopId) && stamped()
+          && (isOwner(shopId) || (same('deletedAt') && same('deletedKeys')))
+          // An entry, or the note of an erased one, leaves only with the secret key.
+          && ((kept('entries') && kept('removed')) || keyGiven());
+        allow delete: if isOwner(shopId);
+
+        function same(field) {
+          return request.resource.data.get(field, null) == resource.data.get(field, null);
+        }
+        // The server's time of the change, which other devices sync by.
+        function stamped() {
+          return (resource == null && !('syncedAt' in request.resource.data))
+            || (resource != null && same('syncedAt'))
+            || request.resource.data.syncedAt == request.time;
+        }
+        // True if no item of that map was taken away. Listing every item costs rule
+        // memory, so past 6,000 only the count is checked.
+        function kept(field) {
+          let before = resource.data.get(field, {});
+          let after = request.resource.data.get(field, {});
+          return before.size() <= 6000
+            ? after.diff(before).removedKeys().size() == 0
+            : after.size() >= before.size();
+        }
+        function keyGiven() {
+          let proof = getAfter(
+            /databases/$(database)/documents/shops/$(shopId)/proofs/$(request.auth.uid)).data;
+          return proof.at == request.time && proof.key == get(
+            /databases/$(database)/documents/shops/$(shopId)/private/secret).data.key;
+        }
       }
 
-      // Deleted ledgers, kept so they can be recovered.
+      // Written together with erasing an entry; nobody can read it back.
+      match /proofs/{userId} {
+        allow create, update: if isMember(shopId) && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['key', 'at'])
+          && request.resource.data.at == request.time;
+      }
+
+      // Ledgers deleted by the previous version of the app.
       match /deletedCustomers/{id} {
-        allow read, write: if isMember(shopId);
+        allow read: if isMember(shopId);
+        allow write: if isOwner(shopId);
       }
 
       match /inventory/{id} {
@@ -191,6 +275,34 @@ service cloud.firestore {
           && request.resource.data.action in ['created', 'edited', 'deleted']
           && request.resource.data.details is string
           && request.resource.data.timestamp == request.time;
+      }
+    }
+
+    // The Shop ID an owner chose. Looked up one at a time when a worker joins.
+    match /shopCodes/{code} {
+      allow get: if signedIn();
+      allow create: if code.matches('[A-Z0-9]{4,20}')
+        && request.resource.data.keys().hasOnly(['shopId'])
+        && isOwner(request.resource.data.shopId)
+        && !exists(/databases/$(database)/documents/shops/$(code));
+      allow delete: if isOwner(resource.data.shopId);
+    }
+
+    // Whom a blocked worker should ask. Readable by that shop's accounts only.
+    match /shopContacts/{shopId} {
+      allow get: if signedIn() && exists(profilePath()) && profile().shopId == shopId;
+      allow create, update: if isOwner(shopId)
+        && request.resource.data.keys().hasOnly(['shopName', 'ownerName', 'ownerEmail']);
+    }
+
+    // How often a worker's phone login was reset. Read before signing in.
+    match /phoneLogins/{phone} {
+      allow get: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['n', 'uid'])
+        && request.resource.data.n == (resource == null ? 1 : resource.data.n + 1)
+        && ownsWorker(get(/databases/$(database)/documents/users/$(request.resource.data.uid)).data);
+      function ownsWorker(worker) {
+        return worker.role == 'worker' && worker.phone == phone && isOwner(worker.shopId);
       }
     }
   }

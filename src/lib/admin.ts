@@ -173,7 +173,7 @@ export function useSignIns(uids?: string[]) {
 
 /** Matches an owner's name, email, shop name or Shop ID. */
 export const matches = (a: Account, search: string) =>
-  [a.owner.name, a.owner.email, a.shop.name, a.id].some((v) =>
+  [a.owner.name, a.owner.email, a.shop.name, a.id, a.shop.code].some((v) =>
     v.toLowerCase().includes(search.trim().toLowerCase()),
   );
 

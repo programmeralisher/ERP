@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ShopLogo } from "@/components/ShopLogo";
 import { Banknote, LogOut, ShoppingCart, Users } from "lucide-react";
 
-export type Section = "pos" | "credit" | "users";
+export type Section = "pos" | "credit" | "users" | "notifications";
 
 const items: { id: Section; title: string; desc: string; icon: React.ReactNode }[] = [
   {
@@ -31,9 +31,11 @@ export function HubScreen({
   name,
   userName,
   isOwner,
+  bell,
   onOpen,
   onSignOut,
 }: {
+  bell: React.ReactNode;
   shopId: string;
   name: string;
   userName: string;
@@ -51,10 +53,13 @@ export function HubScreen({
             <h1 className="truncate text-2xl font-black text-foreground sm:text-3xl">{name}</h1>
           </div>
         </div>
-        <Button variant="outline" onClick={onSignOut} className="shrink-0">
-          <LogOut className="h-4 w-4" />
-          Sign out
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {bell}
+          <Button variant="outline" onClick={onSignOut}>
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </Button>
+        </div>
       </div>
 
       <div className="mx-auto mt-8 grid w-full max-w-4xl flex-1 content-center gap-5 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">

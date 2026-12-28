@@ -9,7 +9,9 @@ import { Signup } from "@/components/Signup";
 import { StatusScreen } from "@/components/StatusScreen";
 import { VerifyEmail } from "@/components/VerifyEmail";
 import { useIsAdmin } from "@/lib/admin";
-import { onAuthChange, type AuthUser } from "@/lib/auth";
+import { isPhoneEmail, onAuthChange, type AuthUser } from "@/lib/auth";
+import { BlockedScreen } from "@/components/BlockedScreen";
+import { Consent } from "@/components/Consent";
 import { useProfile } from "@/lib/shop";
 import { signOutAndClear } from "@/lib/sync";
 
@@ -41,17 +43,22 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   return (
-    <>
+    <Consent>
       <Screens />
       <Toaster richColors position="top-center" />
-    </>
+    </Consent>
   );
 }
 
 function Screens() {
   // undefined until Firebase has restored (or ruled out) a session
   const [user, setUser] = React.useState<AuthUser | null | undefined>(undefined);
-  const [view, setView] = React.useState<"landing" | "login" | "signup">("landing");
+  // A message left for the login screen opens it straight away.
+  const [view, setView] = React.useState<"landing" | "login" | "signup">(() =>
+    typeof window !== "undefined" && window.sessionStorage.getItem("erp-login-notice")
+      ? "login"
+      : "landing",
+  );
   const [signingUp, setSigningUp] = React.useState(false);
   const profile = useProfile(user?.uid ?? null);
   const admin = useIsAdmin(user ?? null);
@@ -93,10 +100,11 @@ function Screens() {
       </React.Suspense>
     );
 
-  if (!user.emailVerified)
-    return <VerifyEmail email={user.email} onVerified={setUser} onSignOut={handleSignOut} />;
-
   if (profile.state === "loading") return loading;
+  // Owners verify their email. Workers are vouched for by the owner who approves them.
+  const worker = profile.state === "ready" && profile.member.role === "worker";
+  if (!user.emailVerified && !worker && !isPhoneEmail(user.email))
+    return <VerifyEmail email={user.email} onSignOut={handleSignOut} />;
   if (profile.state === "error")
     return (
       <StatusScreen
@@ -117,13 +125,7 @@ function Screens() {
       />
     );
   if (member.status !== "approved")
-    return (
-      <StatusScreen
-        title="Access blocked"
-        message="The shop owner has blocked this account."
-        onSignOut={handleSignOut}
-      />
-    );
+    return <BlockedScreen member={member} onSignOut={handleSignOut} />;
 
   return (
     <ShopApp key={`${member.shopId}:${member.uid}`} member={member} onSignOut={handleSignOut} />

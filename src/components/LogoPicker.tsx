@@ -1,9 +1,38 @@
 /** Settings, owner only: choose the shop's logo. */
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { ShopLogo } from "@/components/ShopLogo";
+import { AppMark, ShopLogo } from "@/components/ShopLogo";
 import { LOGO_EMOJIS, setLogo, toLogoImage, useLogo } from "@/lib/logo";
-import { ImagePlus } from "lucide-react";
+import { Check, ImagePlus } from "lucide-react";
+
+function Choice({
+  icon,
+  label,
+  selected,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={onClick}
+        className={
+          "flex w-full items-center gap-3 px-3 py-3 text-left text-sm text-foreground hover:bg-accent " +
+          (selected ? "bg-secondary font-semibold" : "")
+        }
+      >
+        <span className="grid h-8 w-8 shrink-0 place-items-center">{icon}</span>
+        <span className="min-w-0 flex-1">{label}</span>
+        {selected && <Check className="h-4 w-4 shrink-0 text-primary" />}
+      </button>
+    </li>
+  );
+}
 
 export function LogoPicker({ shopId }: { shopId: string }) {
   const logo = useLogo(shopId);
@@ -25,23 +54,32 @@ export function LogoPicker({ shopId }: { shopId: string }) {
         <ShopLogo shopId={shopId} className="h-14 w-14" />
         <p className="text-xs text-muted-foreground">Saved on this device only.</p>
       </div>
-      <div className="grid grid-cols-6 gap-2">
+      <ul
+        aria-label="Logo"
+        className="max-h-64 divide-y divide-border overflow-y-auto rounded-xl border border-border"
+      >
+        <Choice
+          icon={<ImagePlus className="h-5 w-5" />}
+          label="Choose from your gallery"
+          selected={logo.startsWith("data:")}
+          onClick={() => input.current?.click()}
+        />
+        <Choice
+          icon={<AppMark className="h-5 w-5" />}
+          label="App logo"
+          selected={!logo}
+          onClick={() => choose("")}
+        />
         {LOGO_EMOJIS.map(([emoji, label]) => (
-          <button
+          <Choice
             key={emoji}
-            aria-label={label}
-            title={label}
-            aria-pressed={logo === emoji}
+            icon={<span className="text-xl leading-none">{emoji}</span>}
+            label={label}
+            selected={logo === emoji}
             onClick={() => choose(emoji)}
-            className={
-              "h-11 rounded-xl border text-xl " +
-              (logo === emoji ? "border-primary ring-2 ring-primary" : "border-border")
-            }
-          >
-            {emoji}
-          </button>
+          />
         ))}
-      </div>
+      </ul>
       <input
         ref={input}
         type="file"
@@ -58,16 +96,6 @@ export function LogoPicker({ shopId }: { shopId: string }) {
           }
         }}
       />
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => input.current?.click()}>
-          <ImagePlus className="h-4 w-4" /> Choose from gallery
-        </Button>
-        {logo && (
-          <Button variant="ghost" onClick={() => choose("")}>
-            Use app logo
-          </Button>
-        )}
-      </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );

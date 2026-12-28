@@ -2,7 +2,7 @@
  * Copies records that earlier versions saved in this browser into the shop.
  * The local copies are left untouched.
  */
-import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, serverTimestamp, writeBatch } from "firebase/firestore";
 import { addAudit, type Actor } from "./audit";
 import { db } from "./firebase";
 import type { InventoryItem } from "./pos-store";
@@ -69,7 +69,7 @@ export async function importRecords(actor: Actor, records: LocalRecords) {
   for (let i = 0; i < writes.length; i += 400) {
     const batch = writeBatch(db);
     const part = writes.slice(i, i + 400);
-    part.forEach((w) => batch.set(w.ref, w.data));
+    part.forEach((w) => batch.set(w.ref, { ...w.data, syncedAt: serverTimestamp() }));
     for (const [section, name, noun] of [
       ["Credit", "customers", "ledgers"],
       ["POS", "inventory", "inventory items"],

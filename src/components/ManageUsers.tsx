@@ -8,17 +8,31 @@ import { Input } from "@/components/ui/input";
 import type { Actor } from "@/lib/audit";
 import { findLocalRecords, importRecords, type LocalRecords } from "@/lib/import-local";
 import {
+  changeShopCode,
   removeMember,
   renameMember,
+  resetWorkerLogin,
   setMemberStatus,
   updateSecretKey,
   useMembers,
   useSecretKey,
   type Member,
+  type Shop,
 } from "@/lib/shop";
+import { errorMessage } from "@/lib/auth";
 import { ArrowLeft, Check, Eye, EyeOff, Pencil, X } from "lucide-react";
 
-export function ManageUsers({ actor, onBack }: { actor: Actor; onBack: () => void }) {
+export function ManageUsers({
+  actor,
+  shop,
+  bell,
+  onBack,
+}: {
+  actor: Actor;
+  shop: Shop;
+  bell: React.ReactNode;
+  onBack: () => void;
+}) {
   const members = useMembers(actor.shopId);
   const workers = members.filter((m) => m.role === "worker");
   const pending = workers.filter((m) => m.status === "pending");
@@ -29,12 +43,15 @@ export function ManageUsers({ actor, onBack }: { actor: Actor; onBack: () => voi
       <div className="mx-auto w-full max-w-4xl space-y-5">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-black text-foreground">Manage Users</h1>
-          <Button variant="outline" size="sm" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" /> Menu
-          </Button>
+          <div className="flex items-center gap-2">
+            {bell}
+            <Button variant="outline" size="sm" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4" /> Menu
+            </Button>
+          </div>
         </div>
 
-        <ShopAccess shopId={actor.shopId} />
+        <ShopAccess shop={shop} />
 
         <Card title={`Pending requests (${pending.length})`}>
           {pending.length === 0 && <Empty>No one is waiting.</Empty>}
@@ -62,13 +79,15 @@ export function ManageUsers({ actor, onBack }: { actor: Actor; onBack: () => voi
         </Card>
 
         <ImportCard actor={actor} />
-        <AuditLog shopId={actor.shopId} members={members} />
+        <AuditLog shopId={actor.shopId} userId={actor.uid} members={members} />
       </div>
     </main>
   );
 }
 
-function ShopAccess({ shopId }: { shopId: string }) {
+function ShopAccess({ shop }: { shop: Shop }) {
+  const shopId = shop.id;
+  const [code, setCode] = React.useState("");
   const key = useSecretKey(shopId);
   const [show, setShow] = React.useState(false);
   const [next, setNext] = React.useState("");
@@ -76,13 +95,15 @@ function ShopAccess({ shopId }: { shopId: string }) {
   return (
     <Card title="Invite workers">
       <p className="text-sm text-muted-foreground">
-        A worker signs up with their own email, then enters this Shop ID and the secret key. Do not
-        share your own password.
+        A worker chooses “Join as worker” and enters their phone number, this Shop ID and the secret
+        key. Do not share your own password.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-border p-3">
           <p className="text-xs text-muted-foreground">Shop ID</p>
-          <p className="font-mono text-lg font-black tracking-widest text-foreground">{shopId}</p>
+          <p className="font-mono text-lg font-black tracking-widest break-all text-foreground">
+            {shop.code || shopId}
+          </p>
         </div>
         <div className="flex items-center justify-between gap-2 rounded-xl border border-border p-3">
           <div className="min-w-0">
@@ -101,6 +122,30 @@ function ShopAccess({ shopId }: { shopId: string }) {
           </Button>
         </div>
       </div>
+      <form
+        className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await changeShopCode(shop, code);
+            setCode("");
+            toast.success("Shop ID changed");
+          } catch (err) {
+            toast.error(errorMessage(err, "The Shop ID was not changed."));
+          }
+        }}
+      >
+        <Input
+          value={code}
+          maxLength={20}
+          autoCapitalize="characters"
+          onChange={(e) => setCode(e.target.value)}
+          placeholder="New Shop ID, e.g. MASHALLAH1"
+        />
+        <Button type="submit" disabled={!code.trim()}>
+          Change ID
+        </Button>
+      </form>
       <form
         className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"
         onSubmit={(e) => {
@@ -160,6 +205,22 @@ function Worker({ member }: { member: Member }) {
       >
         {blocked ? "Unblock" : "Block"}
       </Button>
+      {member.phone && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            if (
+              window.confirm(
+                `Reset ${member.name}'s password? They sign up again with the same number and a new password, and you approve them again.`,
+              )
+            )
+              run(resetWorkerLogin(member), "Password reset. Ask them to sign up again.");
+          }}
+        >
+          Reset password
+        </Button>
+      )}
       <Button
         size="sm"
         variant="destructive"
@@ -185,7 +246,7 @@ function Row({ member, children }: { member: Member; children: React.ReactNode }
           )}
         </p>
         <p className="truncate text-xs text-muted-foreground">
-          {member.email}
+          {member.phone ? `+${member.phone}` : member.email}
           {member.requestedAt && ` · asked ${member.requestedAt.toLocaleString("en-GB")}`}
         </p>
       </div>

@@ -10,6 +10,10 @@
  *   shops/{shopId}/customers/{id}  credit ledgers
  *   shops/{shopId}/inventory/{id}  POS inventory
  *   shops/{shopId}/auditLogs/{id}  append-only history
+ *   shops/{shopId}/proofs/{uid}    the secret key, as typed to erase an entry
+ *   shopCodes/{code}               the Shop ID an owner chose, pointing to the shop
+ *   shopContacts/{shopId}          who to ask when blocked
+ *   phoneLogins/{phone}            how often a worker's login was reset
  */
 import * as React from "react";
 import { FirebaseError } from "firebase/app";
@@ -18,6 +22,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDoc,
   onSnapshot,
   query,
   serverTimestamp,
@@ -38,6 +43,8 @@ export interface Member {
   shopId: string;
   name: string;
   email: string;
+  /** Workers who sign in by phone number; "" otherwise. */
+  phone: string;
   role: Role;
   status: Status;
   requestedAt: Date | null;
@@ -48,6 +55,10 @@ export interface Shop {
   name: string;
   ownerId: string;
   whatsapp: string;
+  /** The Shop ID the owner chose; "" while it is still the generated one. */
+  code: string;
+  /** WhatsApp bill message; "" for the standard one. */
+  template: string;
   // Set from the admin portal only.
   plan: Plan;
   disabled: boolean;
@@ -61,6 +72,8 @@ export const toShop = (id: string, d: Record<string, unknown>): Shop => ({
   name: String(d["name"]),
   ownerId: String(d["ownerId"]),
   whatsapp: String(d["whatsapp"] ?? ""),
+  code: String(d["code"] ?? ""),
+  template: String(d["template"] ?? ""),
   plan: d["plan"] === "subscription" ? "subscription" : "free",
   disabled: d["disabled"] === true,
   deletedAt: d["deletedAt"] instanceof Timestamp ? d["deletedAt"].toDate() : null,
@@ -73,6 +86,7 @@ export const toMember = (uid: string, data: Record<string, unknown>): Member => 
   shopId: String(data["shopId"]),
   name: String(data["name"]),
   email: String(data["email"]),
+  phone: String(data["phone"] ?? ""),
   role: data["role"] as Role,
   status: data["status"] as Status,
   requestedAt: data["requestedAt"] instanceof Timestamp ? data["requestedAt"].toDate() : null,
@@ -94,6 +108,7 @@ export interface ShopForm {
   shopId: string;
   secretKey: string;
   name: string;
+  phone: string;
 }
 
 export const emptyShopForm: ShopForm = {
@@ -102,6 +117,7 @@ export const emptyShopForm: ShopForm = {
   shopId: "",
   secretKey: "",
   name: "",
+  phone: "",
 };
 
 export function checkShopForm(f: ShopForm) {
@@ -111,7 +127,7 @@ export function checkShopForm(f: ShopForm) {
   checkKey(f.secretKey);
 }
 
-export async function createOrJoinShop(user: AuthUser, f: ShopForm) {
+export async function createOrJoinShop(user: AuthUser, f: ShopForm, phone = "") {
   checkShopForm(f);
   const membership = {
     name: f.name.trim(),
@@ -139,11 +155,14 @@ export async function createOrJoinShop(user: AuthUser, f: ShopForm) {
     return;
   }
 
+  const typed = f.shopId.trim().toUpperCase();
+  const chosen = await getDoc(doc(db, "shopCodes", typed));
   try {
     // The security rules compare joinKey with the shop's secret key.
     await setDoc(doc(db, "users", user.uid), {
       ...membership,
-      shopId: f.shopId.trim().toUpperCase(),
+      ...(phone ? { phone } : {}),
+      shopId: String(chosen.data()?.["shopId"] ?? typed),
       role: "worker",
       status: "pending",
       joinKey: f.secretKey.trim(),
@@ -247,3 +266,72 @@ export const removeMember = (uid: string) => deleteDoc(doc(db, "users", uid));
 
 export const setShopWhatsapp = (shopId: string, whatsapp: string) =>
   updateDoc(doc(db, "shops", shopId), { whatsapp });
+
+export const setShopTemplate = (shopId: string, template: string) =>
+  updateDoc(doc(db, "shops", shopId), { template: template.trim() });
+
+export const SHOP_CODE = /^[A-Z0-9]{4,20}$/;
+
+/** Owner only. Workers use the new ID to join; nothing else about the shop moves. */
+export async function changeShopCode(shop: Shop, input: string) {
+  const code = input.trim().toUpperCase();
+  if (!SHOP_CODE.test(code))
+    throw new AuthError("A Shop ID is 4 to 20 letters and numbers, without spaces.");
+  if (code === (shop.code || shop.id)) return;
+  const batch = writeBatch(db);
+  batch.set(doc(db, "shopCodes", code), { shopId: shop.id });
+  if (shop.code) batch.delete(doc(db, "shopCodes", shop.code));
+  batch.update(doc(db, "shops", shop.id), { code });
+  try {
+    await batch.commit();
+  } catch (err) {
+    if (err instanceof FirebaseError && err.code === "permission-denied")
+      throw new AuthError("That Shop ID is already taken. Choose another.");
+    throw err;
+  }
+}
+
+/** Writes only when something changed since this device last did. */
+export function publishShopContact(shop: Shop, ownerName: string, ownerEmail: string) {
+  const contact = { shopName: shop.name, ownerName, ownerEmail };
+  const key = `erp-contact:${shop.id}`;
+  const next = JSON.stringify(contact);
+  if (window.localStorage.getItem(key) === next) return;
+  setDoc(doc(db, "shopContacts", shop.id), contact).then(
+    () => window.localStorage.setItem(key, next),
+    () => {},
+  );
+}
+
+export interface ShopContact {
+  shopName: string;
+  ownerName: string;
+  ownerEmail: string;
+}
+
+export function useShopContact(shopId: string) {
+  const [contact, setContact] = React.useState<ShopContact | null>(null);
+  React.useEffect(
+    () =>
+      onSnapshot(
+        doc(db, "shopContacts", shopId),
+        (snap) => setContact((snap.data() as ShopContact | undefined) ?? null),
+        () => setContact(null),
+      ),
+    [shopId],
+  );
+  return contact;
+}
+
+/**
+ * Owner only, for a worker who forgot their password. The old login is left
+ * behind and they sign up again with the same number.
+ */
+export async function resetWorkerLogin(member: Member) {
+  const ref = doc(db, "phoneLogins", member.phone);
+  const n = Number((await getDoc(ref)).data()?.["n"] ?? 0);
+  const batch = writeBatch(db);
+  batch.set(ref, { n: n + 1, uid: member.uid });
+  batch.delete(doc(db, "users", member.uid));
+  await batch.commit();
+}

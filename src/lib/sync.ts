@@ -3,6 +3,7 @@ import * as React from "react";
 import { clearIndexedDbPersistence, terminate, waitForPendingWrites } from "firebase/firestore";
 import { signOut } from "./auth";
 import { db } from "./firebase";
+import { SYNC_PREFIX } from "./synced";
 import { LAST_THEME_KEY } from "./themes";
 
 const listeners = new Set<() => void>();
@@ -59,6 +60,10 @@ export async function signOutAndClear() {
   await signOut();
   // The sign-in screens use the default theme.
   window.localStorage.removeItem(LAST_THEME_KEY);
+  // The device copy is erased below, so the next login must read everything again.
+  Object.keys(window.localStorage)
+    .filter((k) => k.startsWith(SYNC_PREFIX))
+    .forEach((k) => window.localStorage.removeItem(k));
   try {
     await terminate(db);
     await clearIndexedDbPersistence(db);

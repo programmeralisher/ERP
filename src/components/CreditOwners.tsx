@@ -11,29 +11,29 @@ import {
 import { Input } from "@/components/ui/input";
 import { useProgressive } from "@/hooks/use-progressive";
 import { reauthenticate } from "@/lib/auth";
-import { balanceOf, fmtMoney, type Customer, type Store } from "@/lib/store";
+import { balanceOf, fmtMoney, lastPaidLabel, type Customer, type Store } from "@/lib/store";
 import { Pencil, Trash2, Users } from "lucide-react";
 
-export function CreditOwners({ store }: { store: Store }) {
+export function CreditOwners({ store, canDelete }: { store: Store; canDelete: boolean }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="outline" className="h-11 w-full justify-start">
-          <Users className="h-4 w-4" /> Edit or delete credit owners
+          <Users className="h-4 w-4" /> {canDelete ? "Edit or delete" : "Edit"} credit owners
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Manage credit owners</DialogTitle>
         </DialogHeader>
-        <OwnerList store={store} />
+        <OwnerList store={store} canDelete={canDelete} />
       </DialogContent>
     </Dialog>
   );
 }
 
 // Lives inside the dialog, so closing it forgets the search and any password.
-function OwnerList({ store }: { store: Store }) {
+function OwnerList({ store, canDelete }: { store: Store; canDelete: boolean }) {
   const [q, setQ] = React.useState("");
   const [active, setActive] = React.useState<{ id: string; mode: "edit" | "delete" } | null>(null);
   const search = React.useDeferredValue(q.trim().toLowerCase());
@@ -57,7 +57,7 @@ function OwnerList({ store }: { store: Store }) {
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">{c.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {c.contact || "No contact"} · {fmtMoney(balanceOf(c))}
+                      {c.contact || "No contact"} · {fmtMoney(balanceOf(c))} · {lastPaidLabel(c)}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-1">
@@ -69,14 +69,16 @@ function OwnerList({ store }: { store: Store }) {
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Delete ${c.name}`}
-                      onClick={() => setActive({ id: c.id, mode: "delete" })}
-                    >
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
+                    {canDelete && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${c.name}`}
+                        onClick={() => setActive({ id: c.id, mode: "delete" })}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    )}
                   </div>
                 </div>
                 {active?.id === c.id && <DeleteForm store={store} customer={c} onDone={close} />}

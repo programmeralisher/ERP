@@ -117,7 +117,9 @@ export function AdminUserPage({
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold text-foreground">{w.name}</p>
-                <p className="truncate text-xs text-muted-foreground">{w.email}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {w.phone ? `+${w.phone}` : w.email}
+                </p>
                 <p className="truncate text-xs text-muted-foreground">
                   Last active: {fmtSeen(activityOf(w.uid).lastActiveAt)}
                 </p>

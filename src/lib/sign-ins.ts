@@ -2,7 +2,7 @@
  * Records who signed up or logged in, when, and from where, for the admin portal.
  * The browser asks for permission first; refusing never stops anyone getting in.
  */
-import { collection, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { deviceCountry } from "./activity";
 import { auth, db } from "./firebase";
 
@@ -41,7 +41,8 @@ export function locate(): Promise<Place | null> {
 export async function recordSignIn(kind: SignInKind, place: Promise<Place | null>) {
   const user = auth.currentUser;
   if (!user) return;
-  const ref = doc(collection(db, "signIns"));
+  // The oldest of 20 slots is reused, so the history cannot grow without limit.
+  const ref = doc(db, "signIns", `${user.uid}_${Math.floor(Date.now() / 60_000) % 20}`);
   // Saved first, so it is kept even if the location question goes unanswered.
   // Signing in restarts the connection, which can send this twice. The rules refuse
   // the second copy, so an error here does not mean the record is missing.

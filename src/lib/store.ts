@@ -5,6 +5,8 @@ import {
   deleteField,
   doc,
   onSnapshot,
+  runTransaction,
+  serverTimestamp,
   writeBatch,
   type UpdateData,
   type DocumentData,
@@ -13,6 +15,7 @@ import { toast } from "sonner";
 import { addAudit, commit, type Action, type Actor } from "./audit";
 import { TYPE_LABELS, type CustomerType } from "./customer-type";
 import { db } from "./firebase";
+import { useSynced } from "./synced";
 import { setShopWhatsapp, type Shop } from "./shop";
 import { LAST_THEME_KEY, applyTheme, toThemeId, type ThemeId } from "./themes";
 
@@ -24,6 +27,13 @@ export interface Entry {
   description: string;
   amount: number;
   date: string; // ISO
+  by?: string; // who recorded it
+}
+
+/** An entry that was erased with the shop's secret key. */
+export interface Removed extends Entry {
+  removedBy: string;
+  removedAt: string;
 }
 
 export interface Customer {
@@ -36,6 +46,12 @@ export interface Customer {
   updatedAt: string; // ISO
   type?: CustomerType; // chosen by hand; see customer-type.ts
   typeSetAt?: string;
+  removed: Removed[];
+  /** Entries that could not be read and are left out. */
+  damaged: number;
+  deletedAt?: string;
+  /** The entries it had when it was deleted; any others arrived afterwards. */
+  deletedKeys?: string[];
 }
 
 export interface Settings {
@@ -45,6 +61,8 @@ export interface Settings {
 
 export interface AppData {
   customers: Customer[];
+  /** Deleted ledgers, newest first. */
+  deleted: Customer[];
   settings: Settings;
 }
 
@@ -83,67 +101,112 @@ export const balanceOf = (c: Customer) => {
 export const paidTotalOf = (c: Customer) =>
   c.entries.filter((e) => e.type === "payment").reduce((s, e) => s + e.amount, 0);
 
+export const lastPaidLabel = (c: Customer) => {
+  const last = lastPaymentOf(c);
+  if (!last) return "No payment yet";
+  const d = new Date(last.date);
+  const year = d.getFullYear() === new Date().getFullYear() ? {} : ({ year: "2-digit" } as const);
+  return `Last paid ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...year })}`;
+};
+
 export const lastPaymentOf = (c: Customer) =>
   c.entries
     .filter((e) => e.type === "payment")
     .sort((a, b) => +new Date(b.date) - +new Date(a.date))[0];
 
-/** Firestore keeps entries as a map so two people can edit different entries at once. */
-export const toCustomer = (id: string, d: DocumentData): Customer => ({
-  id,
-  name: d["name"],
-  contact: d["contact"] ?? "",
-  entries: Object.entries((d["entries"] ?? {}) as Record<string, Omit<Entry, "id">>)
-    .filter(([, e]) => e.type)
-    .map(([entryId, e]) => ({ ...e, id: entryId }))
-    .sort((a, b) => a.date.localeCompare(b.date)),
-  paidMonths: d["paidMonths"] ?? [],
-  createdAt: d["createdAt"],
-  updatedAt: d["updatedAt"],
-  ...(d["type"] ? { type: d["type"], typeSetAt: d["typeSetAt"] } : {}),
-});
+const text = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** The stored form of a ledger, used to move it to or from the deleted list. */
-const toRecord = ({ id: _, entries, ...c }: Customer) => ({
-  ...c,
-  entries: Object.fromEntries(entries.map(({ id, ...e }) => [id, e])),
+/** An entry as stored, or null if it cannot be used. */
+function toEntry(id: string, v: unknown): Entry | null {
+  const e = (v ?? {}) as Record<string, unknown>;
+  const amount = Number(e["amount"]);
+  const time = new Date(e["date"] as string | number);
+  if (e["type"] !== "item" && e["type"] !== "payment") return null;
+  if (!Number.isFinite(amount) || Number.isNaN(time.getTime())) return null;
+  return {
+    id,
+    type: e["type"],
+    description: text(e["description"]),
+    amount,
+    date: typeof e["date"] === "string" ? e["date"] : time.toISOString(),
+    ...(text(e["by"]) ? { by: text(e["by"]) } : {}),
+  };
+}
+
+/**
+ * Firestore keeps entries as a map so two people can edit different entries at once.
+ * Anything unreadable is left out and counted, so it cannot stop the app opening.
+ */
+export const toCustomer = (id: string, d: DocumentData): Customer => {
+  const stored = Object.entries((d["entries"] ?? {}) as Record<string, unknown>);
+  const entries = stored.flatMap(([entryId, v]) => toEntry(entryId, v) ?? []);
+  const removed = Object.entries((d["removed"] ?? {}) as Record<string, DocumentData>).flatMap(
+    ([entryId, v]) => {
+      const e = toEntry(entryId, v);
+      return e ? [{ ...e, removedBy: text(v["removedBy"]), removedAt: text(v["removedAt"]) }] : [];
+    },
+  );
+  return {
+    id,
+    name: text(d["name"]) || "Unnamed",
+    contact: text(d["contact"]),
+    entries: entries.sort((a, b) => a.date.localeCompare(b.date)),
+    removed,
+    damaged: stored.length - entries.length,
+    paidMonths: Array.isArray(d["paidMonths"]) ? d["paidMonths"] : [],
+    createdAt: text(d["createdAt"]),
+    updatedAt: text(d["updatedAt"]) || text(d["createdAt"]),
+    ...(d["type"] ? { type: d["type"], typeSetAt: d["typeSetAt"] } : {}),
+    ...(text(d["deletedAt"])
+      ? {
+          deletedAt: text(d["deletedAt"]),
+          deletedKeys: Array.isArray(d["deletedKeys"]) ? d["deletedKeys"] : [],
+        }
+      : {}),
+  };
+};
+
+/** The stored form of a ledger, used to bring one back from the old deleted list. */
+const toRecord = (c: Customer) => ({
+  name: c.name,
+  contact: c.contact,
+  paidMonths: c.paidMonths,
+  createdAt: c.createdAt,
+  updatedAt: new Date().toISOString(),
+  ...(c.type ? { type: c.type, typeSetAt: c.typeSetAt ?? c.updatedAt } : {}),
+  entries: Object.fromEntries(c.entries.map(({ id, ...e }) => [id, e])),
+  syncedAt: serverTimestamp(),
 });
 
 export interface DeletedCustomer {
   customer: Customer;
   deletedAt: string;
+  /** Deleted by the previous version, into its own list. */
+  old: boolean;
 }
 
 export function useAppStore(actor: Actor, shop: Shop | null) {
   const { uid: userId, shopId, name: userName } = actor;
   const themeKey = `erp-theme:${userId}`;
-  const [customers, setCustomers] = React.useState<Customer[]>([]);
-  const [ready, setReady] = React.useState(false);
   const [theme, setTheme] = React.useState<ThemeId>(() =>
     toThemeId(window.localStorage.getItem(themeKey)),
   );
 
-  React.useEffect(() => {
-    const known = new Map<string, { created: string; c: Customer }>();
-    return onSnapshot(
-      collection(db, "shops", shopId, "customers"),
-      (snap) => {
-        for (const { type, doc: d } of snap.docChanges()) {
-          if (type === "removed") known.delete(d.id);
-          else
-            known.set(d.id, {
-              created: String(d.data()["createdAt"]),
-              c: toCustomer(d.id, d.data()),
-            });
-        }
-        setCustomers(
-          [...known.values()].sort((a, b) => b.created.localeCompare(a.created)).map((x) => x.c),
-        );
-        setReady(true);
-      },
-      () => toast.error("Could not load the credit records."),
-    );
-  }, [shopId]);
+  const { items: ledgers, ready } = useSynced(
+    `shops/${shopId}/customers`,
+    userId,
+    (d) => toCustomer(d.id, d.data()),
+    { field: "syncedAt", oldVersions: { deletedPath: `shops/${shopId}/deletedCustomers` } },
+  );
+  const { customers, deleted } = React.useMemo(() => {
+    const sorted = [...ledgers].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      customers: sorted.filter((c) => !c.deletedAt),
+      deleted: sorted
+        .filter((c) => c.deletedAt)
+        .sort((a, b) => b.deletedAt!.localeCompare(a.deletedAt!)),
+    };
+  }, [ledgers]);
 
   // The theme is a preference of this device, not of the shop.
   React.useEffect(() => {
@@ -155,8 +218,8 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
 
   const whatsapp = shop?.whatsapp ?? "";
   const data = React.useMemo<AppData>(
-    () => ({ customers, settings: { theme, whatsapp } }),
-    [customers, theme, whatsapp],
+    () => ({ customers, deleted, settings: { theme, whatsapp } }),
+    [customers, deleted, theme, whatsapp],
   );
 
   const who = React.useMemo(
@@ -170,7 +233,11 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
 
   const change = (id: string, patch: UpdateData<DocumentData>, action: Action, details: string) => {
     const batch = writeBatch(db);
-    batch.update(ref(id), { ...patch, updatedAt: new Date().toISOString() });
+    batch.update(ref(id), {
+      ...patch,
+      updatedAt: new Date().toISOString(),
+      syncedAt: serverTimestamp(),
+    });
     addAudit(batch, who, "Credit", action, details);
     commit(batch);
   };
@@ -189,6 +256,7 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
         paidMonths: [],
         createdAt: now,
         updatedAt: now,
+        syncedAt: serverTimestamp(),
       });
       addAudit(batch, who, "Credit", "created", `New ledger for ${name}`);
       commit(batch);
@@ -211,50 +279,56 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
         `Marked ${c.name} as ${TYPE_LABELS[type]}`,
       );
     },
-    /** Deleted ledgers, newest first; null while loading. */
+    /** Deleted ledgers, including those deleted by the previous version of the app. */
     useDeleted() {
-      const [list, setList] = React.useState<DeletedCustomer[] | null>(null);
+      const [old, setOld] = React.useState<DeletedCustomer[] | null>(null);
       React.useEffect(
         () =>
           onSnapshot(
             collection(db, "shops", shopId, "deletedCustomers"),
             (snap) =>
-              setList(
-                snap.docs
-                  .map((d) => ({
-                    customer: toCustomer(d.id, d.data()),
-                    deletedAt: String(d.data()["deletedAt"]),
-                  }))
-                  .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)),
+              setOld(
+                snap.docs.map((d) => ({
+                  customer: toCustomer(d.id, d.data()),
+                  deletedAt: String(d.data()["deletedAt"]),
+                  old: true,
+                })),
               ),
             () => toast.error("Could not load the deleted ledgers."),
           ),
         [],
       );
-      return list;
+      if (!old) return null;
+      return [
+        ...deleted.map((c) => ({ customer: c, deletedAt: c.deletedAt!, old: false })),
+        ...old,
+      ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
     },
-    restoreCustomer(c: Customer) {
+    restoreCustomer({ customer: c, old }: DeletedCustomer) {
       const batch = writeBatch(db);
-      batch.set(ref(c.id), toRecord(c));
-      batch.delete(deletedRef(c.id));
+      if (old) {
+        batch.set(ref(c.id), toRecord(c));
+        batch.delete(deletedRef(c.id));
+      } else
+        batch.update(ref(c.id), {
+          deletedAt: deleteField(),
+          deletedKeys: deleteField(),
+          updatedAt: new Date().toISOString(),
+          syncedAt: serverTimestamp(),
+        });
       addAudit(batch, who, "Credit", "created", `Recovered ledger of ${c.name}`);
       commit(batch);
     },
+    /** Owner only. The ledger is hidden rather than erased, so it can be recovered. */
     deleteCustomer(id: string) {
       const c = find(id);
       if (!c) return;
-      const batch = writeBatch(db);
-      // Kept aside so it can be recovered.
-      batch.set(deletedRef(id), { ...toRecord(c), deletedAt: new Date().toISOString() });
-      batch.delete(ref(id));
-      addAudit(
-        batch,
-        who,
-        "Credit",
+      change(
+        id,
+        { deletedAt: new Date().toISOString(), deletedKeys: c.entries.map((e) => e.id) },
         "deleted",
         `Ledger of ${c.name} (${c.entries.length} entries, balance ${fmtMoney(balanceOf(c))})`,
       );
-      commit(batch);
     },
     addEntry(customerId: string, entry: Omit<Entry, "id">) {
       const c = find(customerId);
@@ -265,7 +339,7 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
           : `"${entry.description}" ${fmtMoney(entry.amount)}`;
       change(
         customerId,
-        { [`entries.${uid()}`]: entry },
+        { [`entries.${uid()}`]: { ...entry, by: userName } },
         "created",
         `${what} in ${c.name}'s ledger`,
       );
@@ -291,25 +365,63 @@ export function useAppStore(actor: Actor, shop: Shop | null) {
       if (changes.length)
         change(customerId, update, "edited", `${c.name}'s ledger: ${changes.join(", ")}`);
     },
-    removeEntry(customerId: string, entryId: string) {
+    /**
+     * Erases one entry. The server checks the secret key, so this needs a connection.
+     * Returns what went wrong, or "" once it is done.
+     */
+    async removeEntry(customerId: string, entryId: string, secretKey: string) {
       const c = find(customerId);
       const e = c?.entries.find((x) => x.id === entryId);
-      if (!c || !e) return;
-      change(
-        customerId,
-        { [`entries.${entryId}`]: deleteField() },
-        "deleted",
-        `"${e.description}" ${fmtMoney(e.amount)} from ${c.name}'s ledger`,
-      );
+      if (!c || !e) return "";
+      if (!navigator.onLine) return "Connect to the internet to erase an entry.";
+      const what = `"${e.description}" ${fmtMoney(e.amount)} from ${c.name}'s ledger`;
+      try {
+        await runTransaction(db, async (tx) => {
+          const stored = (await tx.get(ref(customerId))).data()?.["entries"]?.[entryId];
+          if (!stored) return;
+          tx.set(doc(db, "shops", shopId, "proofs", userId), {
+            key: secretKey.trim(),
+            at: serverTimestamp(),
+          });
+          tx.update(ref(customerId), {
+            [`entries.${entryId}`]: deleteField(),
+            [`removed.${entryId}`]: {
+              ...stored,
+              removedBy: userName,
+              removedAt: new Date().toISOString(),
+            },
+            updatedAt: new Date().toISOString(),
+            syncedAt: serverTimestamp(),
+          });
+          addAudit(tx, who, "Credit", "deleted", what);
+        });
+        return "";
+      } catch (err) {
+        return (err as { code?: string }).code === "permission-denied"
+          ? "Wrong secret key."
+          : "The entry was not erased. Check your connection and try again.";
+      }
     },
+    /** Records what is owed as paid, and marks the month. */
     markPaid(customerId: string, month: string) {
       const c = find(customerId);
       if (!c) return;
+      const owed = balanceOf(c);
+      const payment: Omit<Entry, "id"> = {
+        type: "payment",
+        description: "Payment received",
+        amount: owed,
+        date: new Date().toISOString(),
+        by: userName,
+      };
       change(
         customerId,
-        { paidMonths: arrayUnion(month) },
+        {
+          paidMonths: arrayUnion(month),
+          ...(owed > 0 ? { [`entries.${uid()}`]: payment } : {}),
+        },
         "edited",
-        `Marked ${month} as paid for ${c.name}`,
+        `Marked ${month} as paid for ${c.name}${owed > 0 ? `, payment ${fmtMoney(owed)}` : ""}`,
       );
     },
     setSettings(patch: Partial<Settings>) {

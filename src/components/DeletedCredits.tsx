@@ -37,22 +37,25 @@ function DeletedList({ store }: { store: Store }) {
     return <p className="text-sm text-muted-foreground">No deleted ledgers.</p>;
   return (
     <ul className="max-h-[60vh] space-y-2 overflow-auto">
-      {deleted.map(({ customer: c, deletedAt }) => (
-        <li
-          key={c.id}
-          className="flex items-center justify-between gap-2 rounded-xl border border-border p-3"
-        >
-          <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{c.name}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {fmtMoney(balanceOf(c))} · deleted {fmtDateTime(deletedAt)}
-            </p>
-          </div>
-          <Button size="sm" className="shrink-0" onClick={() => store.restoreCustomer(c)}>
-            Recover
-          </Button>
-        </li>
-      ))}
+      {deleted.map((item) => {
+        const { customer: c, deletedAt } = item;
+        return (
+          <li
+            key={c.id}
+            className="flex items-center justify-between gap-2 rounded-xl border border-border p-3"
+          >
+            <div className="min-w-0">
+              <p className="truncate font-medium text-foreground">{c.name}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {fmtMoney(balanceOf(c))} · deleted {fmtDateTime(deletedAt)}
+              </p>
+            </div>
+            <Button size="sm" className="shrink-0" onClick={() => store.restoreCustomer(item)}>
+              Recover
+            </Button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
