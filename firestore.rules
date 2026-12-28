@@ -15,13 +15,27 @@ service cloud.firestore {
     function profile() {
       return get(profilePath()).data;
     }
-    function isMember(shopId) {
+    // Admins are added by hand in the Firebase console; nothing in the app can.
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function shop(shopId) {
+      return get(/databases/$(database)/documents/shops/$(shopId)).data;
+    }
+    // False once an admin has deactivated or deleted the shop.
+    function isOpen(shopId) {
+      return shop(shopId).get('disabled', false) == false
+        && shop(shopId).get('deletedAt', null) == null;
+    }
+    function belongs(shopId) {
       return verified() && exists(profilePath())
         && profile().shopId == shopId && profile().status == 'approved';
     }
+    function isMember(shopId) {
+      return belongs(shopId) && isOpen(shopId);
+    }
     function isOwner(shopId) {
-      return verified()
-        && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+      return verified() && shop(shopId).ownerId == request.auth.uid && isOpen(shopId);
     }
     // Same check, but also sees a shop being created in the same batch.
     function ownsAfter(shopId) {
@@ -32,9 +46,25 @@ service cloud.firestore {
       return name is string && name.size() > 0 && name.size() <= 80;
     }
 
+    match /admins/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+    }
+
+    // When each account last opened the app, for the admin portal.
+    match /activity/{userId} {
+      allow read: if isAdmin();
+      allow create, update: if verified() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['lastActiveAt', 'country'])
+        && request.resource.data.lastActiveAt == request.time
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 2;
+    }
+
     match /users/{userId} {
-      allow get: if signedIn() && (request.auth.uid == userId || isOwner(resource.data.shopId));
-      allow list: if signedIn() && isOwner(resource.data.shopId);
+      allow get: if signedIn()
+        && (request.auth.uid == userId || isOwner(resource.data.shopId) || isAdmin());
+      // isAdmin first: an admin lists every shop, too many to look up one by one.
+      allow list: if isAdmin() || (signedIn() && isOwner(resource.data.shopId));
 
       // An account can create its own membership once, as:
       //  - the approved owner of a shop it is creating, or
@@ -67,19 +97,37 @@ service cloud.firestore {
         && request.resource.data.status in ['pending', 'approved', 'blocked']
         && validName(request.resource.data.name);
       allow delete: if signedIn() && request.auth.uid != userId && isOwner(resource.data.shopId);
+
+      // An admin can block and unblock a worker, but not let a new one in.
+      allow update: if isAdmin()
+        && resource.data.role == 'worker'
+        && resource.data.status in ['approved', 'blocked']
+        && request.resource.data.status in ['approved', 'blocked']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
     }
 
     match /shops/{shopId} {
-      allow get: if isMember(shopId) || (verified() && resource.data.ownerId == request.auth.uid);
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if request.resource.data.ownerId == resource.data.ownerId
-        && (isOwner(shopId)
-            || (isMember(shopId)
-                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['whatsapp'])));
+      // Members can still read a closed shop, so the app can tell them it is closed.
+      allow get: if belongs(shopId) || (verified() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      allow list: if isAdmin();
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['name', 'ownerId', 'whatsapp', 'createdAt']);
+      allow update: if changed().hasOnly(['name', 'whatsapp'])
+        && (isOwner(shopId) || (isMember(shopId) && changed().hasOnly(['whatsapp'])));
+      // Only an admin sets the plan, or closes and reopens a shop.
+      allow update: if isAdmin()
+        && changed().hasOnly(['plan', 'disabled', 'deletedAt'])
+        && request.resource.data.get('plan', 'free') in ['free', 'subscription']
+        && request.resource.data.get('disabled', false) is bool;
+
+      function changed() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
 
       // The secret key: never readable by workers.
       match /private/secret {
-        allow read: if isOwner(shopId);
+        allow read: if isOwner(shopId) || isAdmin();
         // Creating happens during sign-up, before the email can be verified.
         allow create: if ownsAfter(shopId) && validKey();
         allow update: if isOwner(shopId) && validKey();

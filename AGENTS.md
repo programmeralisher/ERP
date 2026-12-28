@@ -24,6 +24,8 @@ came with the project; still do not rewrite pushed history).
 - Customer types and the defaulter rule: `src/lib/customer-type.ts`
 - Shop logo (kept per device): `src/lib/logo.ts`; PDFs: `src/lib/pdf.ts`
 - Themes: `src/lib/themes.ts` plus the `[data-theme]` blocks in `src/styles.css`
+- Admin portal: `src/lib/{admin,activity}.ts`, `src/components/admin/`; an admin is an account with
+  a document at `admins/{uid}`, created only in the console
 - Access rules: `firestore.rules`. Schema and setup: `FIREBASE_SETUP.md`
 
 **Publish a change** (pushing to GitHub does not publish)
@@ -44,5 +46,7 @@ closed and reopened, so keep Firestore data and rules compatible with it.
 - Credit records all load at once. With 300,000 entries the dashboard totals took
   about 13 s from the device cache. Faster needs running totals and paging.
 - A closed website cannot sync; that needs a native app.
+- Admin portal: subscription is only a label (no payments or limits). Setting an owner's password
+  directly needs Cloud Functions on the paid plan.
 - POS has inventory only; no sales or billing.
 - Not yet tested on real phones, or real email delivery.

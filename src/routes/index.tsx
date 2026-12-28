@@ -8,9 +8,15 @@ import { ShopSetup } from "@/components/ShopSetup";
 import { Signup } from "@/components/Signup";
 import { StatusScreen } from "@/components/StatusScreen";
 import { VerifyEmail } from "@/components/VerifyEmail";
+import { useIsAdmin } from "@/lib/admin";
 import { onAuthChange, type AuthUser } from "@/lib/auth";
 import { useProfile } from "@/lib/shop";
 import { signOutAndClear } from "@/lib/sync";
+
+// Shop users never load the portal.
+const AdminPortal = React.lazy(() =>
+  import("@/components/admin/AdminPortal").then((m) => ({ default: m.AdminPortal })),
+);
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -48,6 +54,7 @@ function Screens() {
   const [view, setView] = React.useState<"landing" | "login" | "signup">("landing");
   const [signingUp, setSigningUp] = React.useState(false);
   const profile = useProfile(user?.uid ?? null);
+  const admin = useIsAdmin(user ?? null);
 
   React.useEffect(() => onAuthChange(setUser), []);
 
@@ -77,11 +84,19 @@ function Screens() {
     await signOutAndClear();
   };
 
+  const loading = <p className="p-10 text-center text-sm text-muted-foreground">Loading…</p>;
+  if (admin === undefined) return loading;
+  if (admin)
+    return (
+      <React.Suspense fallback={loading}>
+        <AdminPortal email={user.email} onSignOut={handleSignOut} />
+      </React.Suspense>
+    );
+
   if (!user.emailVerified)
     return <VerifyEmail email={user.email} onVerified={setUser} onSignOut={handleSignOut} />;
 
-  if (profile.state === "loading")
-    return <p className="p-10 text-center text-sm text-muted-foreground">Loading…</p>;
+  if (profile.state === "loading") return loading;
   if (profile.state === "error")
     return (
       <StatusScreen

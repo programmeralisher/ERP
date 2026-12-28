@@ -2,7 +2,9 @@
  * Shops and their members.
  *
  *   users/{uid}                    one membership per account
- *   shops/{shopId}                 name, owner, WhatsApp number
+ *   activity/{uid}                 when the account last opened the app
+ *   admins/{uid}                   portal admins, added in the Firebase console
+ *   shops/{shopId}                 name, owner, WhatsApp number, plan, access
  *   shops/{shopId}/private/secret  secret key (owner only)
  *   shops/{shopId}/customers/{id}  credit ledgers
  *   shops/{shopId}/inventory/{id}  POS inventory
@@ -45,11 +47,27 @@ export interface Shop {
   name: string;
   ownerId: string;
   whatsapp: string;
+  // Set from the admin portal only.
+  plan: Plan;
+  disabled: boolean;
+  deletedAt: Date | null;
 }
+
+export type Plan = "free" | "subscription";
+
+export const toShop = (id: string, d: Record<string, unknown>): Shop => ({
+  id,
+  name: String(d["name"]),
+  ownerId: String(d["ownerId"]),
+  whatsapp: String(d["whatsapp"] ?? ""),
+  plan: d["plan"] === "subscription" ? "subscription" : "free",
+  disabled: d["disabled"] === true,
+  deletedAt: d["deletedAt"] instanceof Timestamp ? d["deletedAt"].toDate() : null,
+});
 
 export const MIN_KEY_LENGTH = 4;
 
-const toMember = (uid: string, data: Record<string, unknown>): Member => ({
+export const toMember = (uid: string, data: Record<string, unknown>): Member => ({
   uid,
   shopId: String(data["shopId"]),
   name: String(data["name"]),
@@ -174,13 +192,7 @@ export function useShop(shopId: string): Shop | null {
         doc(db, "shops", shopId),
         (snap) => {
           const d = snap.data();
-          if (d)
-            setShop({
-              id: shopId,
-              name: d["name"],
-              ownerId: d["ownerId"],
-              whatsapp: d["whatsapp"] ?? "",
-            });
+          if (d) setShop(toShop(shopId, d));
         },
         () => setShop(null),
       ),

@@ -8,24 +8,51 @@ import { MessagesScreen } from "@/components/MessagesScreen";
 import { PosScreen } from "@/components/PosScreen";
 import { ReportsScreen } from "@/components/ReportsScreen";
 import { SettingsScreen } from "@/components/SettingsScreen";
+import { StatusScreen } from "@/components/StatusScreen";
 import { ShopLogo } from "@/components/ShopLogo";
 import { SyncBadge } from "@/components/SyncBadge";
 import { Button } from "@/components/ui/button";
 import { useStored } from "@/hooks/use-stored";
 import { setBrandName } from "@/lib/brand";
-import { useShop, type Member } from "@/lib/shop";
+import { useActivity } from "@/lib/activity";
+import { useShop, type Member, type Shop } from "@/lib/shop";
 import { useAppStore } from "@/lib/store";
 import { ArrowLeft, BarChart3, House, MessageCircle, Settings, Wallet } from "lucide-react";
 
 type Tab = "dashboard" | "credits" | "reports" | "messages" | "settings";
 
-/** The app itself. Only rendered for an approved member. */
+/** Only rendered for an approved member. */
 export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () => void }) {
+  const shop = useShop(member.shopId);
+  if (!shop)
+    return <p className="p-10 text-center text-sm text-muted-foreground animate-pulse">Loading…</p>;
+  // Kept outside the app, so nothing tries to load records the rules refuse.
+  if (shop.disabled || shop.deletedAt)
+    return (
+      <StatusScreen
+        title="Account deactivated"
+        message="This shop's account is not active. Please contact support."
+        onSignOut={onSignOut}
+      />
+    );
+  return <OpenShop member={member} shop={shop} onSignOut={onSignOut} />;
+}
+
+/** The app itself. */
+function OpenShop({
+  member,
+  shop,
+  onSignOut,
+}: {
+  member: Member;
+  shop: Shop;
+  onSignOut: () => void;
+}) {
   const actor = React.useMemo(
     () => ({ uid: member.uid, name: member.name, shopId: member.shopId }),
     [member.uid, member.name, member.shopId],
   );
-  const shop = useShop(member.shopId);
+  useActivity(member.uid);
   const store = useAppStore(actor, shop);
   // Reopening the app returns to the same screen. "" means the menu or the list.
   const at = `erp-at:${member.uid}`;
@@ -38,8 +65,6 @@ export function ShopApp({ member, onSignOut }: { member: Member; onSignOut: () =
   const loading = (
     <p className="p-10 text-center text-sm text-muted-foreground animate-pulse">Loading records…</p>
   );
-  if (!shop) return loading;
-
   setBrandName(shop.name);
 
   if (section === "" || (section === "users" && !isOwner))

@@ -1,11 +1,11 @@
 /** Owner only: requests, workers, secret key, import and audit log. */
 import * as React from "react";
 import { toast } from "sonner";
+import { run } from "@/lib/run";
 import { AuditLog } from "@/components/AuditLog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Actor } from "@/lib/audit";
-import { errorMessage } from "@/lib/auth";
 import { findLocalRecords, importRecords, type LocalRecords } from "@/lib/import-local";
 import {
   removeMember,
@@ -17,11 +17,6 @@ import {
   type Member,
 } from "@/lib/shop";
 import { ArrowLeft, Check, Eye, EyeOff, Pencil, X } from "lucide-react";
-
-const run = (task: Promise<unknown>, done?: string) =>
-  task
-    .then(() => done && toast.success(done))
-    .catch((err) => toast.error(errorMessage(err, "That did not work.")));
 
 export function ManageUsers({ actor, onBack }: { actor: Actor; onBack: () => void }) {
   const members = useMembers(actor.shopId);

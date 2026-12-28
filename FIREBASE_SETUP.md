@@ -30,6 +30,27 @@ npm run build
 npx firebase-tools@13 deploy --only "hosting,firestore:rules"
 ```
 
+## Admin portal
+
+The portal is part of the same app and link. Create the admin account once, in the console, after
+publishing the app and rules:
+
+1. **Authentication → Users → Add user**. Email: `superadmin@b2b-erp-d0096.web.app`, and a strong
+   password of your own. Copy the new account's **User UID**.
+2. **Firestore Database → Data → Start collection**. Collection ID: `admins`. Document ID: the User UID.
+   Add one field, `role` = `admin`, and save.
+3. Log in on the app's normal login screen with the username `superadmin`.
+
+- The `admins` document is what grants access. The app cannot create one, so signing up with that
+  email gives nobody the portal. Delete the document to take the access away.
+- That email address has no inbox. If the admin password is forgotten, delete the account and its
+  `admins` document in the console, then repeat the steps.
+- A "user" in the portal is a shop owner. Deactivating or deleting one locks out the shop's workers
+  too. Deleting keeps all records, so it can be undone under Settings.
+- Passwords cannot be read by anyone. Setting an owner's password directly needs Cloud Functions
+  (paid plan); the portal emails a reset link instead.
+- Plans are only a label for now: nothing is charged or restricted.
+
 ## Offline use
 
 - After one visit online, the app and the shop's records are stored on the device. It opens and
@@ -54,9 +75,11 @@ npx firebase-tools@13 deploy --only "hosting,firestore:rules"
 
 | Path | Fields | Who can access |
 |---|---|---|
-| `users/{uid}` | `shopId`, `name`, `email`, `role` (owner/worker), `status` (pending/approved/blocked), `requestedAt`, `joinKey` (pending only) | The account itself reads; the shop owner reads and manages |
-| `shops/{shopId}` | `name`, `ownerId`, `whatsapp`, `createdAt` | Approved members read |
-| `shops/{shopId}/private/secret` | `key` | Owner only |
+| `users/{uid}` | `shopId`, `name`, `email`, `role` (owner/worker), `status` (pending/approved/blocked), `requestedAt`, `joinKey` (pending only) | The account itself reads; the shop owner reads and manages; admins read, and block or unblock workers |
+| `admins/{uid}` | any field | The account itself reads; written only in the console |
+| `activity/{uid}` | `lastActiveAt`, `country` | The account itself writes; admins read |
+| `shops/{shopId}` | `name`, `ownerId`, `whatsapp`, `createdAt`, and set by an admin: `plan` (free/subscription), `disabled`, `deletedAt` | Approved members and admins read |
+| `shops/{shopId}/private/secret` | `key` | Owner; admins read |
 | `shops/{shopId}/customers/{id}` | `name`, `contact`, `entries` (map of `type`, `description`, `amount`, `date`), `paidMonths`, `createdAt`, `updatedAt` | Approved members |
 | `shops/{shopId}/inventory/{id}` | `name`, `regNo`, `expiry`, `category`, `price`, `addedAt` | Approved members |
 | `shops/{shopId}/auditLogs/{id}` | `userId`, `userName`, `section`, `action`, `details`, `timestamp` | Members add, owner reads, nobody edits or deletes |

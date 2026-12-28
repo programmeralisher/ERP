@@ -45,15 +45,17 @@ export function Login({ onSwitch, onBack }: { onSwitch: () => void; onBack: () =
     >
       <form onSubmit={submit} className="mt-6 space-y-3">
         <Input
-          type="email"
+          type={forgot ? "email" : "text"}
+          inputMode="email"
+          autoCapitalize="none"
           autoFocus
-          autoComplete="email"
+          autoComplete="username"
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
             setError("");
           }}
-          placeholder="Email"
+          placeholder={forgot ? "Email" : "Email or username"}
           className="h-12 text-base"
         />
         {!forgot && (

@@ -10,6 +10,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  updatePassword,
   type User,
 } from "firebase/auth";
 import { auth } from "./firebase";
@@ -78,8 +79,25 @@ export async function checkVerification(): Promise<AuthUser | null> {
   return toUser(user);
 }
 
-export async function signIn(email: string, password: string) {
-  await signInWithEmailAndPassword(auth, email.trim(), password);
+/**
+ * Firebase signs in by email only, so an admin username stands for an address at
+ * the app's own domain. The address grants nothing by itself: see lib/admin.ts.
+ */
+const ADMIN_DOMAIN = "@b2b-erp-d0096.web.app";
+export const isAdminEmail = (email: string) => email.endsWith(ADMIN_DOMAIN);
+export const adminUsername = (email: string) => email.replace(ADMIN_DOMAIN, "");
+
+export async function signIn(login: string, password: string) {
+  const name = login.trim();
+  const email = name.includes("@") ? name : name.toLowerCase() + ADMIN_DOMAIN;
+  await signInWithEmailAndPassword(auth, email, password);
+}
+
+export async function changePassword(current: string, next: string) {
+  if (next.length < 8) throw new AuthError("The new password needs at least 8 characters.");
+  if (!(await reauthenticate(current)))
+    throw new AuthError("The current password is wrong, or there is no internet connection.");
+  await updatePassword(auth.currentUser!, next);
 }
 
 export const signOut = () => firebaseSignOut(auth);
