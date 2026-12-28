@@ -2,7 +2,8 @@ import * as React from "react";
 import { AuthCard } from "@/components/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { errorMessage, resetPassword, signIn } from "@/lib/auth";
+import { errorMessage, isAdminEmail, loginEmail, resetPassword, signIn } from "@/lib/auth";
+import { locate, recordSignIn } from "@/lib/sign-ins";
 
 export function Login({ onSwitch, onBack }: { onSwitch: () => void; onBack: () => void }) {
   const [email, setEmail] = React.useState("");
@@ -23,7 +24,10 @@ export function Login({ onSwitch, onBack }: { onSwitch: () => void; onBack: () =
         // Same message either way, so this cannot be used to discover accounts.
         setNotice("If that email has an account, a reset link is on its way. Check spam too.");
       } else {
+        // Admins see these records; they are not in them.
+        const place = isAdminEmail(loginEmail(email)) ? null : locate();
         await signIn(email, pwd);
+        if (place) void recordSignIn("login", place);
       }
     } catch (err) {
       setError(errorMessage(err, forgot ? "Could not send the link." : "Could not sign in."));
@@ -76,6 +80,12 @@ export function Login({ onSwitch, onBack }: { onSwitch: () => void; onBack: () =
         <Button type="submit" disabled={busy} className="h-12 w-full text-base font-semibold">
           {busy ? "Please wait…" : forgot ? "Send reset link" : "Log in"}
         </Button>
+        {!forgot && (
+          <p className="text-center text-xs text-muted-foreground">
+            Your browser may ask for your location. It is saved when you log in so the provider of
+            this app can see where accounts are used. You can say no.
+          </p>
+        )}
       </form>
       <button
         className="mt-3 block w-full text-center text-sm font-semibold text-primary underline"

@@ -26,6 +26,7 @@ came with the project; still do not rewrite pushed history).
 - Themes: `src/lib/themes.ts` plus the `[data-theme]` blocks in `src/styles.css`
 - Admin portal: `src/lib/{admin,activity}.ts`, `src/components/admin/`; an admin is an account with
   a document at `admins/{uid}`, created only in the console
+- Sign-in records with location: `src/lib/sign-ins.ts`; needs the index in `firestore.indexes.json`
 - Access rules: `firestore.rules`. Schema and setup: `FIREBASE_SETUP.md`
 
 **Publish a change** (pushing to GitHub does not publish)

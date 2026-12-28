@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AuthError, discardNewAccount, errorMessage, sendVerification, signUp } from "@/lib/auth";
 import { checkShopForm, createOrJoinShop, emptyShopForm } from "@/lib/shop";
+import { locate, recordSignIn } from "@/lib/sign-ins";
 
 export function Signup({
   onBusy,
@@ -32,9 +33,11 @@ export function Signup({
     try {
       checkShopForm(shop);
       if (pwd !== confirm) throw new AuthError("Passwords do not match.");
+      const place = locate();
       const user = await signUp(email, pwd);
       created = true;
       await createOrJoinShop(user, shop);
+      void recordSignIn("signup", place);
       // If this fails, the next screen has a button to send it again.
       await sendVerification().catch(() => {});
     } catch (err) {
@@ -83,6 +86,10 @@ export function Signup({
         <Button type="submit" disabled={busy} className="h-12 w-full text-base font-semibold">
           {busy ? "Please wait…" : "Sign up"}
         </Button>
+        <p className="text-center text-xs text-muted-foreground">
+          Your browser may ask for your location. It is saved with your account so the provider of
+          this app can see where accounts are used. You can say no.
+        </p>
       </form>
       <p className="mt-5 text-center text-sm text-muted-foreground">
         Already have an account?{" "}

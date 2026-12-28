@@ -7,15 +7,20 @@ import * as React from "react";
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   Timestamp,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import { toast } from "sonner";
 import { isAdminEmail, type AuthUser } from "./auth";
 import { db } from "./firebase";
 import { toMember, toShop, type Member, type Plan, type Shop } from "./shop";
+import type { Place, SignInKind } from "./sign-ins";
 
 export const INACTIVE_DAYS = 20;
 export const NEW_DAYS = 30;
@@ -129,6 +134,41 @@ export function useAccounts(): Accounts | null {
       activityOf,
     };
   }, [shops, members, activity]);
+}
+
+export interface SignIn {
+  id: string;
+  uid: string;
+  email: string;
+  kind: SignInKind;
+  at: Date | null;
+  country: string;
+  location: Place | null;
+}
+
+/** The latest sign-ups and logins, newest first; null while loading. */
+export function useSignIns(uids?: string[]) {
+  const [list, setList] = React.useState<SignIn[] | null>(null);
+  // Firestore accepts at most 30 people in one query.
+  const only = uids?.slice(0, 30).join();
+  React.useEffect(() => {
+    const newest = [orderBy("at", "desc"), limit(20)];
+    return onSnapshot(
+      query(
+        collection(db, "signIns"),
+        ...(only ? [where("uid", "in", only.split(",")), ...newest] : newest),
+      ),
+      (snap) =>
+        setList(
+          snap.docs.map((d) => {
+            const data = d.data({ serverTimestamps: "estimate" });
+            return { ...data, id: d.id, at: data["at"]?.toDate() ?? null } as SignIn;
+          }),
+        ),
+      () => toast.error("Could not load sign-ins."),
+    );
+  }, [only]);
+  return list;
 }
 
 /** Matches an owner's name, email, shop name or Shop ID. */

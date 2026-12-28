@@ -87,10 +87,14 @@ const ADMIN_DOMAIN = "@b2b-erp-d0096.web.app";
 export const isAdminEmail = (email: string) => email.endsWith(ADMIN_DOMAIN);
 export const adminUsername = (email: string) => email.replace(ADMIN_DOMAIN, "");
 
-export async function signIn(login: string, password: string) {
+/** The email address behind what was typed as "Email or username". */
+export function loginEmail(login: string) {
   const name = login.trim();
-  const email = name.includes("@") ? name : name.toLowerCase() + ADMIN_DOMAIN;
-  await signInWithEmailAndPassword(auth, email, password);
+  return name.includes("@") ? name : name.toLowerCase() + ADMIN_DOMAIN;
+}
+
+export async function signIn(login: string, password: string) {
+  await signInWithEmailAndPassword(auth, loginEmail(login), password);
 }
 
 export async function changePassword(current: string, next: string) {

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { AccessSwitch, StatusBadge } from "@/components/admin/AccessSwitch";
+import { SignIns } from "@/components/admin/SignIns";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -141,6 +142,8 @@ export function AdminUserPage({
           ))}
         </ul>
       </Card>
+
+      <SignIns accounts={[account]} uids={[owner, ...workers].map((m) => m.uid)} />
     </div>
   );
 }

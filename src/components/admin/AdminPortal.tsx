@@ -108,6 +108,7 @@ export function AdminPortal({ email, onSignOut }: { email: string; onSignOut: ()
     return (
       <AdminDashboard
         accounts={accounts.live}
+        onOpen={(id) => go(`users/${id}`)}
         onShow={(f) => {
           setFilter(f);
           go("users");

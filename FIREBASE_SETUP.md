@@ -49,6 +49,12 @@ publishing the app and rules:
   too. Deleting keeps all records, so it can be undone under Settings.
 - Passwords cannot be read by anyone. Setting an owner's password directly needs Cloud Functions
   (paid plan); the portal emails a reset link instead.
+- **Recent sign-ins** shows who signed up or logged in, when and from where. People are asked for
+  their location and can refuse. It is rounded to about 100 m, and a device can report a false one.
+  Records stay until deleted in the console (`signIns`). Tell your users about this in your
+  privacy policy.
+- The sign-ins of one shop need an index. Publish it once with
+  `npx firebase-tools@13 deploy --only firestore:indexes`.
 - Plans are only a label for now: nothing is charged or restricted.
 
 ## Offline use
@@ -78,6 +84,7 @@ publishing the app and rules:
 | `users/{uid}` | `shopId`, `name`, `email`, `role` (owner/worker), `status` (pending/approved/blocked), `requestedAt`, `joinKey` (pending only) | The account itself reads; the shop owner reads and manages; admins read, and block or unblock workers |
 | `admins/{uid}` | any field | The account itself reads; written only in the console |
 | `activity/{uid}` | `lastActiveAt`, `country` | The account itself writes; admins read |
+| `signIns/{id}` | `uid`, `email`, `kind` (signup/login), `at`, `country`, `location` (`lat`, `lng`, `accuracy`, or null if not shared) | The account itself adds; admins read; nobody edits later |
 | `shops/{shopId}` | `name`, `ownerId`, `whatsapp`, `createdAt`, and set by an admin: `plan` (free/subscription), `disabled`, `deletedAt` | Approved members and admins read |
 | `shops/{shopId}/private/secret` | `key` | Owner; admins read |
 | `shops/{shopId}/customers/{id}` | `name`, `contact`, `entries` (map of `type`, `description`, `amount`, `date`), `paidMonths`, `createdAt`, `updatedAt` | Approved members |

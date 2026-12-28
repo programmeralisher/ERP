@@ -60,6 +60,34 @@ service cloud.firestore {
         && request.resource.data.country.size() <= 2;
     }
 
+    // One record per sign-up and login, for the admin portal. The location is added
+    // moments later, once, if the person allows it. Nobody can change it after that.
+    match /signIns/{id} {
+      allow read: if isAdmin();
+      // Signing up is recorded before the email can be verified.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'email', 'kind', 'at', 'country', 'location'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.kind in ['signup', 'login']
+        && request.resource.data.at == request.time
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 2
+        && request.resource.data.location == null;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && resource.data.location == null
+        && request.time < resource.data.at + duration.value(10, 'm')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['location'])
+        && validPlace(request.resource.data.location);
+      function validPlace(p) {
+        return p.keys().hasOnly(['lat', 'lng', 'accuracy'])
+          && p.lat is number && p.lat >= -90 && p.lat <= 90
+          && p.lng is number && p.lng >= -180 && p.lng <= 180
+          && p.accuracy is number && p.accuracy >= 0;
+      }
+    }
+
     match /users/{userId} {
       allow get: if signedIn()
         && (request.auth.uid == userId || isOwner(resource.data.shopId) || isAdmin());

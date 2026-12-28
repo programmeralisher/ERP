@@ -1,12 +1,15 @@
 import type { UserFilter } from "@/components/admin/AdminUsers";
+import { SignIns } from "@/components/admin/SignIns";
 import { countryName, INACTIVE_DAYS, NEW_DAYS, type Account } from "@/lib/admin";
 
 export function AdminDashboard({
   accounts,
   onShow,
+  onOpen,
 }: {
   accounts: Account[];
   onShow: (filter: UserFilter) => void;
+  onOpen: (id: string) => void;
 }) {
   const count = (test: (a: Account) => boolean) => accounts.filter(test).length;
   const cards: { label: string; note: string; value: number; filter: UserFilter }[] = [
@@ -94,6 +97,8 @@ export function AdminDashboard({
           ))}
         </ul>
       </section>
+
+      <SignIns accounts={accounts} onOpen={onOpen} />
     </div>
   );
 }

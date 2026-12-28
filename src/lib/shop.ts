@@ -3,6 +3,7 @@
  *
  *   users/{uid}                    one membership per account
  *   activity/{uid}                 when the account last opened the app
+ *   signIns/{id}                   one per sign-up and login, with location if allowed
  *   admins/{uid}                   portal admins, added in the Firebase console
  *   shops/{shopId}                 name, owner, WhatsApp number, plan, access
  *   shops/{shopId}/private/secret  secret key (owner only)
