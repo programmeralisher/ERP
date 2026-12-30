@@ -88,6 +88,8 @@ export function useAuditLog(
   const latest = useSynced(path, userId, toAudit, {
     field: "timestamp",
     base: query(collection(db, path), orderBy("timestamp", "desc"), limit(AUDIT_LIMIT)),
+    // Entries are never changed, so they are not read a second time.
+    refresh: false,
   });
   const [ranged, setRanged] = React.useState<AuditEntry[]>([]);
   const [error, setError] = React.useState("");

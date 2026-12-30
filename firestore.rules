@@ -155,9 +155,11 @@ service cloud.firestore {
       allow update: if signedIn() && request.auth.uid != userId
         && isOwner(resource.data.shopId)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['name', 'status', 'joinKey'])
+             .hasOnly(['name', 'status', 'joinKey', 'perms'])
         && request.resource.data.status in ['pending', 'approved', 'blocked']
-        && validName(request.resource.data.name);
+        && validName(request.resource.data.name)
+        && request.resource.data.get('perms', {}).keys()
+             .hasOnly(['edit', 'price', 'discount', 'cancel', 'stock', 'reports']);
       allow delete: if signedIn() && request.auth.uid != userId && isOwner(resource.data.shopId);
 
       // An admin can block and unblock a worker, but not let a new one in.
@@ -181,9 +183,12 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/shopCodes/$(shopId))
         && validName(request.resource.data.name)
         && request.resource.data.keys().hasOnly(['name', 'ownerId', 'whatsapp', 'createdAt']);
-      allow update: if changed().hasOnly(['name', 'whatsapp', 'template', 'code'])
+      allow update: if changed().hasOnly(['name', 'whatsapp', 'template', 'code', 'tax'])
         && (isOwner(shopId) || (isMember(shopId) && changed().hasOnly(['whatsapp'])))
         && request.resource.data.get('template', '').size() <= 1000
+        && request.resource.data.get('tax', 0) is number
+        && request.resource.data.get('tax', 0) >= 0
+        && request.resource.data.get('tax', 0) <= 100
         && (!changed().hasAny(['code'])
             || getAfter(/databases/$(database)/documents/shopCodes/$(request.resource.data.code))
                  .data.shopId == shopId);
@@ -259,8 +264,91 @@ service cloud.firestore {
         allow write: if isOwner(shopId);
       }
 
+      // True for the owner, and for a worker the owner has allowed.
+      function can(perm) {
+        return isOwner(shopId)
+          || (isMember(shopId) && profile().get('perms', {}).get(perm, false) == true);
+      }
+      // Written now, by the account that says so, under its own name.
+      function signedRecord() {
+        return request.resource.data.uid == request.auth.uid
+          && request.resource.data.by == profile().name
+          && request.resource.data.syncedAt == request.time;
+      }
+
+      // Products. Anyone adds one, and stock moves with sales; changing its
+      // details or price, or removing it, needs the owner's permission.
       match /inventory/{id} {
-        allow read, write: if isMember(shopId);
+        allow read, create: if isMember(shopId);
+        allow update: if isMember(shopId)
+          && (!touched().hasAny(['price', 'packPrice']) || can('price'))
+          && (!touched().hasAny(['name', 'barcode', 'category', 'regNo', 'expiry', 'unit',
+                'packName', 'packSize', 'low', 'addedAt', 'deletedAt']) || can('edit'));
+        allow delete: if isOwner(shopId);
+        function touched() {
+          return request.resource.data.diff(resource.data).affectedKeys();
+        }
+      }
+
+      // Bills are never deleted. They are cancelled or returned against.
+      match /sales/{id} {
+        allow read: if isMember(shopId);
+        allow create: if isMember(shopId) && signedRecord()
+          && request.resource.data.status == 'done'
+          && !request.resource.data.keys().hasAny(['cancel', 'returns'])
+          && request.resource.data.method in ['cash', 'card', 'wallet', 'credit']
+          && request.resource.data.lines is list
+          && request.resource.data.total is number && request.resource.data.total >= 0
+          && request.resource.data.discount is number
+          && (request.resource.data.discount == 0 || can('discount'));
+        allow update: if can('cancel')
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'cancel', 'returns', 'syncedAt'])
+          && request.resource.data.syncedAt == request.time
+          && resource.data.status == 'done'
+          && request.resource.data.status in ['done', 'cancelled']
+          // Returns are only added.
+          && request.resource.data.get('returns', {})
+               .diff(resource.data.get('returns', {})).removedKeys().size() == 0
+          && request.resource.data.get('returns', {})
+               .diff(resource.data.get('returns', {})).changedKeys().size() == 0;
+      }
+
+      match /costs/{id} {
+        allow read: if can('stock') || can('reports');
+        allow create, update: if can('stock')
+          && request.resource.data.keys().hasOnly(['c', 'h', 'syncedAt'])
+          && request.resource.data.c is number && request.resource.data.c >= 0
+          && request.resource.data.syncedAt == request.time;
+      }
+
+      match /suppliers/{id} {
+        allow read: if can('stock') || can('reports');
+        allow create: if can('stock') && request.resource.data.syncedAt == request.time;
+        allow update: if can('stock') && request.resource.data.syncedAt == request.time
+          // Bills and payments are only added.
+          && request.resource.data.get('entries', {})
+               .diff(resource.data.get('entries', {})).removedKeys().size() == 0
+          && request.resource.data.get('entries', {})
+               .diff(resource.data.get('entries', {})).changedKeys().size() == 0;
+      }
+
+      match /purchases/{id} {
+        allow read: if can('stock') || can('reports');
+        allow create: if can('stock') && signedRecord();
+      }
+
+      match /closings/{id} {
+        allow read: if isMember(shopId);
+        allow create: if isMember(shopId) && signedRecord();
+      }
+
+      // Which day each device reads everything again.
+      match /meta/devices {
+        allow read: if isMember(shopId);
+        allow create, update: if isMember(shopId)
+          && request.resource.data.keys().hasOnly(['d'])
+          && request.resource.data.d is map && request.resource.data.d.size() <= 100;
       }
 
       // Append-only: nobody can edit or delete an entry, not even the owner.

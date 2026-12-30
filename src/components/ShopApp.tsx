@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { useStored } from "@/hooks/use-stored";
 import { setBrandName } from "@/lib/brand";
 import { useActivity } from "@/lib/activity";
+import { useDeviceSlot } from "@/lib/devices";
+import { keepStorage } from "@/lib/synced";
 import { publishShopContact, useShop, type Member, type Shop } from "@/lib/shop";
 import { NoticeBell, NotificationsScreen } from "@/components/Notifications";
 import { useNotices } from "@/lib/notifications";
@@ -55,6 +57,8 @@ function OpenShop({
     [member.uid, member.name, member.shopId],
   );
   useActivity(member.uid);
+  useDeviceSlot(member.shopId);
+  React.useEffect(keepStorage, []);
   const store = useAppStore(actor, shop);
   // Reopening the app returns to the same screen. "" means the menu or the list.
   const at = `erp-at:${member.uid}`;
@@ -91,7 +95,14 @@ function OpenShop({
     return (
       <>
         <SyncBadge />
-        <PosScreen actor={actor} bell={bell} onBack={() => setSection("")} />
+        <PosScreen
+          actor={actor}
+          member={member}
+          shop={shop}
+          customers={store.data.customers}
+          bell={bell}
+          onBack={() => setSection("")}
+        />
       </>
     );
   if (section === "users")

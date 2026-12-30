@@ -19,7 +19,10 @@ came with the project; still do not rewrite pushed history).
 **Where things are**
 
 - Login, shops, approvals: `src/lib/{auth,shop}.ts`, `src/components/ShopApp.tsx`
-- Credit data: `src/lib/store.ts`; POS: `src/lib/pos-store.ts`; audit: `src/lib/audit.ts`
+- Credit data: `src/lib/store.ts`; audit: `src/lib/audit.ts`
+- POS: data and writes in `src/lib/pos-store.ts`, calculations in `src/lib/pos-logic.ts`, worker
+  permissions in `src/lib/perms.ts`, receipts and labels in `src/lib/print.ts`, screens in
+  `src/components/pos/`
 - Offline and sync: `src/lib/sync.ts`, `public/sw.js`, `scripts/build-sw.mjs`
 - Customer types and the defaulter rule: `src/lib/customer-type.ts`
 - Shop logo (kept per device): `src/lib/logo.ts`; PDFs: `src/lib/pdf.ts`
@@ -30,6 +33,9 @@ came with the project; still do not rewrite pushed history).
 - Incremental sync: `src/lib/synced.ts`. Every ledger and inventory write must set `syncedAt`
   to the server time, and deletions are soft (`deletedAt`), or other devices will not see them.
   Large or unsearched fields are exempted from indexing in `firestore.indexes.json`
+- Each device reads a whole collection again only on its weekly turn: `src/lib/schedule.ts` and
+  `src/lib/devices.ts`. Do not add listeners that query Firestore directly
+- Stock is changed only by `increment`, so two devices selling at once do not overwrite each other
 - Notifications are worked out on the device from the ledgers: `src/lib/notifications.ts`
 - Workers sign in by phone number (`src/lib/auth.ts`); only owners verify an email
 - Access rules: `firestore.rules`. Schema and setup: `FIREBASE_SETUP.md`
@@ -56,5 +62,6 @@ closed and reopened, so keep Firestore data and rules compatible with it.
 - A closed website cannot sync; that needs a native app.
 - Admin portal: subscription is only a label (no payments or limits). Setting an owner's password
   directly needs Cloud Functions on the paid plan.
-- POS has inventory only; no sales or billing.
+- POS: held bills are per device; no tax authority integration; camera scanning does not work on
+  iPhone or desktop browsers without barcode detection (handheld scanners do).
 - Not yet tested on real phones, or real email delivery.

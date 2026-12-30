@@ -34,6 +34,7 @@ import {
 } from "firebase/firestore";
 import { AuthError, type AuthUser } from "./auth";
 import { db } from "./firebase";
+import type { Perm, Perms } from "./perms";
 
 export type Role = "owner" | "worker";
 export type Status = "pending" | "approved" | "blocked";
@@ -48,6 +49,8 @@ export interface Member {
   role: Role;
   status: Status;
   requestedAt: Date | null;
+  /** What the owner lets a worker do in the POS. */
+  perms: Partial<Perms>;
 }
 
 export interface Shop {
@@ -59,6 +62,8 @@ export interface Shop {
   code: string;
   /** WhatsApp bill message; "" for the standard one. */
   template: string;
+  /** Percent added to every bill; 0 for none. */
+  tax: number;
   // Set from the admin portal only.
   plan: Plan;
   disabled: boolean;
@@ -74,6 +79,7 @@ export const toShop = (id: string, d: Record<string, unknown>): Shop => ({
   whatsapp: String(d["whatsapp"] ?? ""),
   code: String(d["code"] ?? ""),
   template: String(d["template"] ?? ""),
+  tax: typeof d["tax"] === "number" ? d["tax"] : 0,
   plan: d["plan"] === "subscription" ? "subscription" : "free",
   disabled: d["disabled"] === true,
   deletedAt: d["deletedAt"] instanceof Timestamp ? d["deletedAt"].toDate() : null,
@@ -90,6 +96,7 @@ export const toMember = (uid: string, data: Record<string, unknown>): Member => 
   role: data["role"] as Role,
   status: data["status"] as Status,
   requestedAt: data["requestedAt"] instanceof Timestamp ? data["requestedAt"].toDate() : null,
+  perms: (data["perms"] ?? {}) as Partial<Perms>,
 });
 
 // Short enough to read out to a worker; no look-alike characters.
@@ -269,6 +276,12 @@ export const setShopWhatsapp = (shopId: string, whatsapp: string) =>
 
 export const setShopTemplate = (shopId: string, template: string) =>
   updateDoc(doc(db, "shops", shopId), { template: template.trim() });
+
+export const setShopTax = (shopId: string, tax: number) =>
+  updateDoc(doc(db, "shops", shopId), { tax });
+
+export const setMemberPerm = (uid: string, perm: Perm, allowed: boolean) =>
+  updateDoc(doc(db, "users", uid), { [`perms.${perm}`]: allowed });
 
 export const SHOP_CODE = /^[A-Z0-9]{4,20}$/;
 

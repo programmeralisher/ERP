@@ -135,6 +135,131 @@
       "collectionGroup": "signIns",
       "fieldPath": "location",
       "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "batches",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "barcode",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "unit",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "packName",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "packSize",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "packPrice",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "low",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sales",
+      "fieldPath": "lines",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sales",
+      "fieldPath": "returns",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sales",
+      "fieldPath": "cancel",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sales",
+      "fieldPath": "by",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sales",
+      "fieldPath": "uid",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sales",
+      "fieldPath": "customerName",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sales",
+      "fieldPath": "method",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "purchases",
+      "fieldPath": "lines",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "purchases",
+      "fieldPath": "supplierName",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "purchases",
+      "fieldPath": "by",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "suppliers",
+      "fieldPath": "entries",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "suppliers",
+      "fieldPath": "name",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "suppliers",
+      "fieldPath": "phone",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "costs",
+      "fieldPath": "h",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "costs",
+      "fieldPath": "c",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "closings",
+      "fieldPath": "by",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "closings",
+      "fieldPath": "uid",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "meta",
+      "fieldPath": "d",
+      "indexes": []
     }
   ]
 }

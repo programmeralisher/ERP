@@ -67,6 +67,24 @@ publishing the app and rules:
 - Signing up, logging in, joining and approving need a network.
 - Signing out removes the records from that device.
 
+## How records reach a device
+
+- Screens are drawn from the device's copy. The server is only asked for documents whose
+  `syncedAt` is newer than the last one received, and nothing while the app is in the background.
+- Each device reads everything again once a week, on its own day, to correct anything missed
+  (`src/lib/schedule.ts`): two devices do it every 5 days, seven go Monday to Sunday.
+  A device that was off on its day does it the next time it is opened.
+- Bills and the audit log are only ever added, so they are not read a second time. A new device
+  reads the last 90 days of bills.
+
+## Point of sale
+
+- **Sell** works with a USB or Bluetooth barcode scanner, typing, or the phone camera. Camera
+  scanning needs a browser with barcode detection, such as Chrome on Android.
+- Workers can sell and add products. The owner gives anything more under **Manage Users**.
+- Held bills stay on the device where they were held.
+- Excel sheets are imported as CSV, or by pasting the cells.
+
 ## Using it
 
 - Owners must click the verification link emailed to them; the shop is created after that.
@@ -82,21 +100,30 @@ publishing the app and rules:
 
 | Path | Fields | Who can access |
 |---|---|---|
-| `users/{uid}` | `shopId`, `name`, `email`, `role` (owner/worker), `status` (pending/approved/blocked), `requestedAt`, `joinKey` (pending only) | The account itself reads; the shop owner reads and manages; admins read, and block or unblock workers |
+| `users/{uid}` | `shopId`, `name`, `email`, `role` (owner/worker), `status` (pending/approved/blocked), `requestedAt`, `joinKey` (pending only), `perms` (POS permissions the owner gave) | The account itself reads; the shop owner reads and manages; admins read, and block or unblock workers |
 | `admins/{uid}` | any field | The account itself reads; written only in the console |
 | `activity/{uid}` | `lastActiveAt`, `country` | The account itself writes; admins read |
 | `signIns/{id}` | `uid`, `email`, `kind` (signup/login), `at`, `country`, `location` (`lat`, `lng`, `accuracy`, or null if not shared) | The account itself adds; admins read; nobody edits later |
-| `shops/{shopId}` | `name`, `ownerId`, `whatsapp`, `createdAt`, and set by an admin: `plan` (free/subscription), `disabled`, `deletedAt` | Approved members and admins read |
+| `shops/{shopId}` | `name`, `ownerId`, `whatsapp`, `createdAt`, `tax` (percent on bills), and set by an admin: `plan` (free/subscription), `disabled`, `deletedAt` | Approved members and admins read |
 | `shops/{shopId}/private/secret` | `key` | Owner; admins read |
 | `shops/{shopId}/customers/{id}` | `name`, `contact`, `entries` (map of `type`, `description`, `amount`, `date`, `by`), `removed`, `paidMonths`, `createdAt`, `updatedAt`, `syncedAt`, `deletedAt`, `deletedKeys` | Approved members add and edit; only the owner deletes or recovers; erasing an entry needs the secret key |
 | `shops/{shopId}/proofs/{uid}` | `key`, `at` | Written when erasing an entry; nobody reads |
 | `shopCodes/{code}` | `shopId` | The Shop ID the owner chose; any signed-in account looks one up |
 | `shopContacts/{shopId}` | `shopName`, `ownerName`, `ownerEmail` | That shop's accounts, including blocked ones; the owner writes |
 | `phoneLogins/{phone}` | `n`, `uid` | Anyone reads one number; the shop owner raises `n` to reset a worker's login |
-| `shops/{shopId}/inventory/{id}` | `name`, `regNo`, `expiry`, `category`, `price`, `addedAt` | Approved members |
+| `shops/{shopId}/inventory/{id}` | `name`, `barcode`, `category`, `regNo`, `unit`, `packName`, `packSize`, `price`, `packPrice`, `low`, `expiry`, `batches` (map of `q`, `exp`; stock is their sum), `addedAt`, `deletedAt`, `syncedAt` | Members read, add and move stock; details need the `edit` permission, prices `price` |
+| `shops/{shopId}/sales/{id}` | `no`, `at`, `uid`, `by`, `lines`, `sub`, `discount`, `taxRate`, `tax`, `total`, `method`, `paidNow`, `customerId`, `status`, `cancel`, `returns`, `syncedAt` | Members read and add; `cancel` permission cancels or returns; never deleted |
+| `shops/{shopId}/costs/{productId}` | `c` (latest cost per unit), `h` (cost by time), `syncedAt` | `stock` writes; `stock` or `reports` read |
+| `shops/{shopId}/suppliers/{id}` | `name`, `phone`, `entries` (bills and payments), `syncedAt` | `stock` writes; entries are only added |
+| `shops/{shopId}/purchases/{id}` | `supplierId`, `supplierName`, `lines`, `total`, `paid`, `at`, `uid`, `by`, `syncedAt` | `stock` adds; never changed |
+| `shops/{shopId}/closings/{id}` | `date`, `opening`, `expected`, `counted`, `difference`, `at`, `uid`, `by`, `syncedAt` | Members add; never changed |
+| `shops/{shopId}/meta/devices` | `d` (device id: first and last seen) | Members |
 | `shops/{shopId}/auditLogs/{id}` | `userId`, `userName`, `section`, `action`, `details`, `timestamp` | Members add, owner reads, nobody edits or deletes |
 
 ## Limits to know
+
+- The rules cannot check the prices on a bill against the product, or tell a sale from a stock
+  correction. A worker with programming skills could get around those two in the database.
 
 - The app writes each change and its audit entry together, but the rules do not force it. An approved
   worker with programming skill could change data without leaving an entry. Closing this needs

@@ -12,6 +12,7 @@ import {
   removeMember,
   renameMember,
   resetWorkerLogin,
+  setMemberPerm,
   setMemberStatus,
   updateSecretKey,
   useMembers,
@@ -20,6 +21,7 @@ import {
   type Shop,
 } from "@/lib/shop";
 import { errorMessage } from "@/lib/auth";
+import { PERMS } from "@/lib/perms";
 import { ArrowLeft, Check, Eye, EyeOff, Pencil, X } from "lucide-react";
 
 export function ManageUsers({
@@ -74,7 +76,28 @@ export function ManageUsers({
         <Card title={`Workers (${others.length})`}>
           {others.length === 0 && <Empty>No workers yet.</Empty>}
           {others.map((m) => (
-            <Worker key={m.uid} member={m} />
+            <div key={m.uid} className="space-y-1">
+              <Worker member={m} />
+              <details className="rounded-xl border border-border px-3 py-2 text-sm">
+                <summary className="cursor-pointer font-semibold text-foreground">
+                  What {m.name} may do in the POS
+                </summary>
+                <p className="py-1 text-xs text-muted-foreground">
+                  Every worker can sell and add new products.
+                </p>
+                {PERMS.map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 py-1">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={m.perms[p.id] === true}
+                      onChange={(e) => run(setMemberPerm(m.uid, p.id, e.target.checked))}
+                    />
+                    {p.label}
+                  </label>
+                ))}
+              </details>
+            </div>
           ))}
         </Card>
 
